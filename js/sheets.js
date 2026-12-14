@@ -367,7 +367,7 @@
       anyMed = true;
       const m = p.m;
       html += '<div class="doc-item"><span class="k" style="background:' + HL.CAT.med.tint + ';color:' + HL.CAT.med.deep + '">' + HL.md(m.last) + '</span>' +
-        '<div class="v"><b>' + esc(p.name) + '</b><span>' + HL.md(m.first) + ' 시작 · ' + m.days.size + '일 복용' + (m.detail ? ' · ' + esc(m.detail) : '') + '</span></div></div>';
+        '<div class="v"><b>' + esc(p.name) + '</b><span>' + HL.md(m.first) + ' 시작 · ' + m.days.size + '일 복용' + (m.detail ? ' · ' + esc(String(m.detail).replace(/^\d+일째\s*·?\s*/, '')) : '') + '</span></div></div>';
     });
     if (d.suppItems.length) {
       anyMed = true;
@@ -407,8 +407,7 @@
     html += '</div>';
 
     html += '<p class="doc-warn">이 화면은 앱에 기록된 내용을 정리한 것이고, 진단이 아닙니다. ' +
-      (d.bp ? '최근 30일 혈압 평균 ' + d.bp.avgS + '/' + d.bp.avgD + 'mmHg. ' : '') +
-      (d.syms.length ? '증상은 ' + d.syms[0].name + ' ' + d.syms[0].n + '일이 가장 많았어요.' : '') + '</p>';
+      (d.bp ? '최근 30일 혈압 평균 ' + d.bp.avgS + '/' + d.bp.avgD + 'mmHg.' : '') + '</p>';
     return html;
   }
 

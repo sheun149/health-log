@@ -1,5 +1,5 @@
 /* 오늘몸 v1 — offline cache */
-const CACHE = 'healthlog-v5';
+const CACHE = 'healthlog-v6';
 const ASSETS = [
   './',
   './index.html',
