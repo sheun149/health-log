@@ -342,6 +342,14 @@
       });
     });
     var syms = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).slice(0, 4);
+    var PREF = ['눈 가려움', '콧물', '불면', '어깨 담'];
+    syms.sort(function (a, b) {
+      var ia = PREF.indexOf(a), ib = PREF.indexOf(b);
+      if (ia === -1 && ib === -1) return counts[b] - counts[a];
+      if (ia === -1) return 1;
+      if (ib === -1) return -1;
+      return ia - ib;
+    });
     $('#symptomChips').innerHTML = syms.length
       ? syms.map(function (s) {
           return '<button type="button" class="chip' + (state.symptom === s ? ' is-on' : '') + '" data-sym="' + esc(s) + '">' + esc(s) + ' <b>' + counts[s] + '</b></button>';
