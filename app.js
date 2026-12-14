@@ -19,6 +19,8 @@
     hospital: { label: '병원',      short: '병원',  color: '#6BA3E4', tint: '#EAF2FD', deep: '#2F6CB0' }
   };
   var ORDER = ['exercise', 'symptom', 'food', 'caffeine', 'med', 'hospital'];
+  // 달력 띠에 보여줄 때의 우선순위 (증상·병원을 앞에)
+  var DISPLAY = ['symptom', 'hospital', 'med', 'food', 'caffeine', 'exercise'];
   var DOW = ['일', '월', '화', '수', '목', '금', '토'];
 
   /* ---------------- helpers ---------------- */
@@ -252,7 +254,7 @@
       cats.sort(function (a, b) {
         var ga = glowSet[a] ? 0 : 1, gb = glowSet[b] ? 0 : 1;
         if (ga !== gb) return ga - gb;
-        return ORDER.indexOf(a) - ORDER.indexOf(b);
+        return DISPLAY.indexOf(a) - DISPLAY.indexOf(b);
       });
 
       var bands = '<span class="bands"></span>';
