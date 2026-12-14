@@ -198,7 +198,9 @@ mark { background: none; color: inherit; }
 }
 .lens-label svg { width: 12px; height: 12px; }
 .lens-row.is-on .lens-label { background: #FFE6D3; border-color: rgba(240, 154, 92, .5); color: #A9521D; }
-.chips { flex: 1; min-width: 0; display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; padding: 1px 0; }
+.chips { flex: 1; min-width: 0; display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; padding: 1px 0;
+  -webkit-mask-image: linear-gradient(90deg, #000 90%, rgba(0,0,0,.1) 100%);
+  mask-image: linear-gradient(90deg, #000 90%, rgba(0,0,0,.1) 100%); }
 .chips::-webkit-scrollbar { display: none; }
 .chip {
   flex: 0 0 auto;
@@ -220,11 +222,13 @@ mark { background: none; color: inherit; }
 }
 .chip.is-on b { color: rgba(255, 255, 255, .85); }
 .lens-off {
-  flex: 0 0 auto; margin-left: 1px;
-  font-size: 10.5px; font-weight: 800; color: #A9602C;
-  background: rgba(240, 154, 92, .14);
+  flex: 0 0 auto;
+  font-size: 10px; font-weight: 800; color: #fff;
+  background: var(--ink);
   padding: 5px 8px; border-radius: 999px;
   display: inline-flex; align-items: center; gap: 3px;
+  letter-spacing: -.02em;
+  animation: pop .25s ease;
 }
 .lens-off svg { width: 8px; height: 8px; }
 
