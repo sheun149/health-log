@@ -129,6 +129,10 @@
     var list = dayEntries(date, map).filter(function (e) { return e.cat === cat; });
     return list.length ? list[0].name : CAT[cat].short;
   }
+  function hasSymptomNamed(date, cat, name, map) {
+    if (cat !== 'symptom') return false;
+    return dayEntries(date, map).some(function (e) { return e.cat === 'symptom' && e.name === name; });
+  }
   function dayCats(date, map) {
     var seen = {}, out = [];
     dayEntries(date, map).forEach(function (e) { if (!seen[e.cat]) { seen[e.cat] = 1; out.push(e.cat); } });
@@ -251,8 +255,8 @@
       cats.sort(function (a, b) {
         var ga = glowSet[a] ? 0 : 1, gb = glowSet[b] ? 0 : 1;
         if (ga !== gb) return ga - gb;
-        var sa = (symName && firstNameFor(key, a, map) === symName) ? 0 : 1;
-        var sb = (symName && firstNameFor(key, b, map) === symName) ? 0 : 1;
+        var sa = (symName && hasSymptomNamed(key, a, symName, map)) ? 0 : 1;
+        var sb = (symName && hasSymptomNamed(key, b, symName, map)) ? 0 : 1;
         if (sa !== sb) return sa - sb;
         return DISPLAY.indexOf(a) - DISPLAY.indexOf(b);
       });
@@ -262,7 +266,7 @@
       if (cats.length) {
         var shown = cats.slice(0, 2);
         bands = '<span class="bands">' + shown.map(function (c) {
-          var label = firstNameFor(key, c, map);
+          var label = (symName && hasSymptomNamed(key, c, symName, map)) ? symName : firstNameFor(key, c, map);
           var glow = glowSet[c] ? ' glow' : '';
           return '<span class="b' + glow + '" style="--c:' + CAT[c].color + ';--t:' + CAT[c].tint + ';--d:' + CAT[c].deep + '">' + esc(label) + '</span>';
         }).join('') + '</span>';
