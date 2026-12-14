@@ -178,6 +178,7 @@
       const same = merged.find(x => x.cat === it.cat && x.name === it.name && it.cat !== 'bp');
       if (same) {
         if (!same.detail && it.detail) same.detail = it.detail;
+        if (!same.time && it.time) same.time = it.time;
         if (it.intensity === '심함') same.intensity = '심함';
         else if (it.intensity && !same.intensity) same.intensity = it.intensity;
       } else merged.push(it);
