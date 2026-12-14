@@ -62,15 +62,30 @@ mark { background: none; color: inherit; }
 @media (min-width: 760px) {
   .app { max-width: 468px; padding-left: 18px; padding-right: 18px; }
 }
-@media (min-width: 1180px) {
-  body { background-color: #F6F4F1; }
-  .app {
-    background: linear-gradient(180deg, #FDFCFA, #FBFAF8 40%, #FAF9F7);
-    box-shadow: 0 0 0 1px var(--line-soft), 0 30px 80px -50px rgba(40, 26, 20, .35);
-    min-height: 100vh;
-    padding-bottom: calc(160px);
+@media (min-width: 900px) {
+  body {
+    background:
+      radial-gradient(70% 50% at 50% 0%, #FFF6EC 0%, rgba(255, 246, 236, 0) 70%),
+      radial-gradient(60% 45% at 85% 100%, #F2EEF9 0%, rgba(242, 238, 249, 0) 65%),
+      #F4F1ED;
+    background-attachment: fixed;
+    padding: 26px 0 0;
   }
-  .composer { background: linear-gradient(180deg, rgba(250, 249, 247, 0), rgba(250, 249, 247, .95) 26%, #FAF9F7 62%); }
+  .app {
+    max-width: 440px;
+    padding-left: 18px; padding-right: 18px;
+    padding-bottom: 150px;
+    min-height: calc(100vh - 26px);
+    background: var(--paper);
+    border-radius: 30px 30px 0 0;
+    box-shadow: 0 0 0 1px var(--line), 0 34px 80px -46px rgba(40, 26, 20, .45);
+  }
+  .composer { background: none; }
+  .composer-inner {
+    background: linear-gradient(180deg, rgba(251, 250, 248, 0) 0%, rgba(251, 250, 248, .96) 30%, var(--paper) 62%);
+    border-radius: 0 0 30px 30px;
+    padding-top: 10px;
+  }
 }
 
 /* ---------------- topbar ---------------- */
