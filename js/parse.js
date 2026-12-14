@@ -14,7 +14,7 @@
   HL.toMin = toMin; HL.fromMin = fromMin;
 
   function parseTime(text) {
-    let m = text.match(/(오전|오후|아침|점심|저녁|밤|새벽|낮)\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?/);
+    let m = text.match(/(오전|오후|아침|점심|저녁|밤|새벽|낮)\s*(\d{1,2})\s*시(?!간)(?:\s*(\d{1,2})\s*분)?/);
     if (m) {
       let h = +m[2], mi = m[3] ? +m[3] : 0;
       const ap = m[1];
@@ -33,7 +33,8 @@
     if (/점심/.test(text)) return '12:40';
     if (/오후/.test(text)) return '15:00';
     if (/저녁/.test(text)) return '19:30';
-    if (/밤|야식|자기 전/.test(text)) return '22:30';
+    if (/야식|자기 전/.test(text)) return '22:30';
+    if (/밤/.test(text)) return '21:00';
     return null;
   }
   HL.parseTime = parseTime;
@@ -106,7 +107,8 @@
     /* --- 수면 시간 --- */
     const sl = sleepIn(rest);
     if (sl) {
-      res.items.push({ cat: 'symptom', name: '수면', tags: ['수면'], detail: sl.detail, time: parseTime(raw) });
+      const explicit = /(\d{1,2})\s*시(?!간)/.test(raw) || /\d{1,2}:\d{2}/.test(raw);
+      res.items.push({ cat: 'symptom', name: '수면', tags: ['수면'], detail: sl.detail, time: explicit ? parseTime(raw) : '07:30' });
       rest = rest.replace(/(수면|숙면|잠|잤)[^\d]{0,6}\d{1,2}\s*시간(?:\s*\d{1,2}\s*분)?/, ' ');
       rest = rest.replace(/(어젯?밤|어제|오늘|아침에?)\s*(에)?\s*(잤|잠|잤어)/g, ' ');
     }
@@ -161,10 +163,12 @@
         const rx = t.match(/처방[^,.]*/);
         if (rx) detail = rx[0];
       }
+      let tt = parseTime(t);
+      if (!tt && hit.cat === 'symptom' && hit.name === '졸림' && /낮잠/.test(t)) tt = '14:00';
       res.items.push({
         cat: hit.cat, name: hit.name, tags: hit.tags.slice(), detail,
         intensity: hit.cat === 'symptom' || hit.cat === 'exercise' ? intensityOf(t) : '',
-        time: parseTime(t)
+        time: tt
       });
     });
 
