@@ -359,7 +359,6 @@
       : '<span style="font-size:11px;font-weight:600;color:#B78D6F">이 달에는 증상 기록이 없어요</span>';
 
     $('#lensBar').classList.toggle('is-on', !!state.symptom);
-    $('#lensHint').textContent = state.symptom ? state.symptom + ' 기준으로 겹치는 원인만 남겼어요' : '증상을 누르면 원인이 보여요';
     $('#lensOff').hidden = !state.symptom;
 
     var card = $('#lensCard');
