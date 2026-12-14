@@ -384,6 +384,7 @@
     card.className = 'lens-card' + (lens.weak ? ' lc-weak' : '');
     var head = '<div class="lc-head"><span class="lc-badge"><i></i>' + esc(state.symptom) + '</span>' +
       '<span class="lc-title">' + lens.total + '일 기록 · 원인 돋보기</span>' +
+      (lens.weak ? '' : '<span class="lc-pct">' + lens.pct + '%</span>') +
       '<button class="lc-x" type="button" data-lens-close aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 5l14 14M19 5 5 19"/></svg></button></div>';
 
     var body;
@@ -396,8 +397,7 @@
         '<p class="lc-note">기록이 더 쌓이면 원인이 또렷해져요. 지금은 참고만 해 주세요.</p>';
     } else {
       var allWord = lens.coverage === lens.total ? ' 모두' : '';
-      body = '<p class="lc-claim">' + lens.total + '일 중 <b>' + lens.coverage + '일</b>' + allWord + ' 전날·당일에 <mark>' + esc(lens.label) + '</mark>가 겹쳤어요' +
-        '<span class="lc-pct">' + lens.pct + '%</span></p>' +
+      body = '<p class="lc-claim">' + lens.total + '일 중 <b>' + lens.coverage + '일</b>' + allWord + ' 전날·당일에 <mark>' + esc(lens.label) + '</mark>가 겹쳤어요</p>' +
         '<div class="lc-rows">' + lens.rows.slice(0, 3).map(function (r) {
           return '<div class="lc-row"><span class="lc-date">' + md(r.from) + '</span>' +
             '<span class="lc-what">' + esc(r.entry.name) + '</span>' +
