@@ -1,0 +1,695 @@
+/* =========================================================
+   오늘몸 v1 — 입력 시트 · 진료실 요약 · 설정 · 한 줄 입력
+   ========================================================= */
+(function (HL) {
+  'use strict';
+  const $ = HL.$, esc = HL.esc;
+
+  /* ---------------- toast ---------------- */
+  let toastTimer = null;
+  HL.toast = function (msg, action) {
+    const t = $('#toast');
+    t.innerHTML = '<span class="tk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5 10-11"/></svg><span>' + esc(msg) + '</span></span>' +
+      (action ? '<button type="button" id="toastAct">' + esc(action.label) + '</button>' : '');
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, action ? 6000 : 3400);
+    if (action) $('#toastAct').addEventListener('click', () => { t.hidden = true; action.fn(); });
+  };
+
+  const snapshot = () => JSON.stringify({ entries: HL.state.entries, suppLog: HL.state.suppLog, cycle: HL.state.cycle });
+  const restore = snap => {
+    const s = JSON.parse(snap);
+    HL.state.entries = s.entries; HL.state.suppLog = s.suppLog; HL.state.cycle = s.cycle;
+    HL.save(true); HL.renderAll();
+  };
+
+  /* ---------------- 시트 열고 닫기 ---------------- */
+  HL.openSheet = function (id) {
+    $('#backdrop').hidden = false;
+    $('#' + id).hidden = false;
+    document.body.style.overflow = 'hidden';
+  };
+  HL.closeSheets = function () {
+    ['entrySheet', 'doctorSheet', 'settingsSheet'].forEach(id => { const el = $('#' + id); if (el) el.hidden = true; });
+    $('#backdrop').hidden = true;
+    document.body.style.overflow = '';
+  };
+
+  /* ---------------- 직접 입력 ---------------- */
+  const CAT_ORDER = ['symptom', 'bp', 'exercise', 'food', 'caffeine', 'med', 'hospital'];
+  let draft = null;
+
+  function presetsFor(cat) {
+    return cat === 'symptom' ? HL.SYMPTOM_PRESET
+      : cat === 'exercise' ? HL.EXERCISE_PRESET
+      : cat === 'food' ? HL.FOOD_PRESET
+      : cat === 'caffeine' ? HL.CAFFEINE_PRESET
+      : cat === 'med' ? HL.MED_PRESET
+      : cat === 'hospital' ? HL.HOSPITAL_PRESET : [];
+  }
+
+  function paintEntryForm() {
+    $('#catPick').innerHTML = CAT_ORDER.map(c => {
+      const C = HL.CAT[c];
+      return '<button type="button" class="cpick' + (draft.cat === c ? ' on' : '') + '" data-cat="' + c + '" style="--c:' + C.color + ';--t:' + C.tint + ';--d:' + C.deep + '">' +
+        '<span class="dot"></span>' + C.label + '</button>';
+    }).join('');
+
+    const cat = draft.cat;
+    $('#nameField').hidden = cat === 'bp';
+    $('#bpFields').hidden = cat !== 'bp';
+    $('#intensityField').hidden = !(cat === 'symptom' || cat === 'exercise');
+    $('#foodField').hidden = cat !== 'food';
+    $('#hospFields').hidden = cat !== 'hospital';
+    $('#fNameLabel').textContent = cat === 'hospital' ? '병원명' : cat === 'med' ? '약 이름' : '항목';
+    $('#fName').placeholder = cat === 'hospital' ? '예: 한의원' : '예: 콧물';
+
+    const presets = presetsFor(cat);
+    $('#fChips').innerHTML = presets.map(p => '<button class="fchip" type="button" data-fchip="' + esc(p) + '">' + esc(p) + '</button>').join('');
+    $('#nameList').innerHTML = presets.map(p => '<option value="' + esc(p) + '"></option>').join('');
+
+    document.querySelectorAll('#fIntensity button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.intensity || '보통')));
+    document.querySelectorAll('#fFood button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.food || '야식')));
+  }
+
+  HL.openEntry = function (opt) {
+    opt = opt || {};
+    if (opt.id) {
+      const e = HL.state.entries.find(x => x.id === opt.id);
+      if (!e) return;
+      draft = {
+        id: e.id, cat: e.cat, date: e.date, time: e.time || HL.nowTime(),
+        name: e.name || '', intensity: e.intensity || '보통', food: e.cat === 'food' ? (/야식/.test(e.detail || '') ? '야식' : '식사') : '야식',
+        sys: e.sys || '', dia: e.dia || '', pulse: e.pulse || '',
+        rx: e.rx || '', cost: e.cost || '', next: e.next || '', memo: e.memo || '',
+        detail: e.detail || '', tags: (e.tags || []).slice(), origName: e.name || ''
+      };
+      $('#entryTitle').textContent = '기록 수정';
+      $('#entryDel').hidden = false;
+    } else {
+      draft = {
+        id: null, cat: opt.cat || 'symptom', date: opt.date || HL.state.selected || HL.today(), time: opt.time || HL.nowTime(),
+        name: '', intensity: '보통', food: '야식', sys: '', dia: '', pulse: '', rx: '', cost: '', next: '', memo: '', detail: '', tags: []
+      };
+      $('#entryTitle').textContent = '기록 추가';
+      $('#entryDel').hidden = true;
+    }
+    $('#fDate').value = draft.date;
+    $('#fTime').value = draft.time;
+    $('#fName').value = draft.name;
+    $('#fSys').value = draft.sys; $('#fDia').value = draft.dia; $('#fPulse').value = draft.pulse;
+    $('#fRx').value = draft.rx; $('#fCost').value = draft.cost; $('#fNext').value = draft.next;
+    $('#fMemo').value = draft.memo;
+    paintEntryForm();
+    HL.openSheet('entrySheet');
+    $('#entrySheet').scrollTop = 0;
+  };
+
+  function saveEntry() {
+    const date = $('#fDate').value || HL.today();
+    const time = $('#fTime').value || HL.nowTime();
+    const cat = draft.cat;
+    let name = $('#fName').value.trim();
+    let sys = +$('#fSys').value, dia = +$('#fDia').value, pulse = +$('#fPulse').value;
+    if (cat === 'bp') {
+      if (!(sys >= 60 && sys <= 260 && dia >= 30 && dia <= 170)) {
+        HL.toast('혈압 수치를 확인해 주세요 (예: 118 / 76)');
+        return;
+      }
+      name = '';
+    } else if (!name) {
+      HL.toast((cat === 'hospital' ? '병원명' : '항목') + '을 적어 주세요');
+      $('#fName').focus();
+      return;
+    }
+    const C = HL.CAT[cat];
+    const e = {
+      id: draft.id || HL.uid('e'), date, time, cat, name,
+      tags: (draft.id && draft.tags && draft.tags.length && name === draft.origName) ? draft.tags.slice() : [C.label],
+      detail: '', intensity: '', src: 'sheet', memo: $('#fMemo').value.trim()
+    };
+    if (cat === 'bp') { e.sys = sys; e.dia = dia; if (pulse) e.pulse = pulse; e.tags = ['혈압']; }
+    if (cat === 'symptom' || cat === 'exercise') e.intensity = (document.querySelector('#fIntensity .is-on') || {}).getAttribute ? document.querySelector('#fIntensity .is-on').getAttribute('data-v') : '보통';
+    if (cat === 'food') e.detail = (document.querySelector('#fFood .is-on') || {}).getAttribute ? document.querySelector('#fFood .is-on').getAttribute('data-v') : '야식';
+    if (cat === 'caffeine') e.detail = '1잔';
+    if (cat === 'hospital') {
+      e.rx = $('#fRx').value.trim();
+      e.cost = $('#fCost').value ? +$('#fCost').value : 0;
+      e.next = $('#fNext').value || '';
+    }
+    if (draft.id) {
+      const i = HL.state.entries.findIndex(x => x.id === draft.id);
+      if (i !== -1) HL.state.entries[i] = e; else HL.state.entries.push(e);
+    } else {
+      HL.state.entries.push(e);
+    }
+    HL.state.month = date.slice(0, 7);
+    HL.state.selected = date;
+    HL.state.newIds = [e.id];
+    HL.save(true);
+    HL.closeSheets();
+    HL.renderAll();
+    setTimeout(() => { HL.state.newIds = []; }, 2600);
+    HL.toast((draft.id ? '수정했어요 · ' : '기록했어요 · ') + HL.CAT[cat].short + ' ' + (cat === 'bp' ? sys + '/' + dia : name));
+  }
+
+  function deleteEntry() {
+    if (!draft.id) return;
+    const id = draft.id;
+    const i = HL.state.entries.findIndex(x => x.id === id);
+    if (i === -1) return;
+    const backup = HL.state.entries[i];
+    HL.state.entries.splice(i, 1);
+    HL.save(true);
+    HL.closeSheets();
+    HL.renderAll();
+    HL.toast('기록을 지웠어요', {
+      label: '되돌리기', fn: () => {
+        HL.state.entries.push(backup); HL.save(true); HL.renderAll(); HL.toast('되돌렸어요');
+      }
+    });
+  }
+
+  /* ---------------- 한 줄 입력 ---------------- */
+  HL.submitLine = function (text) {
+    const parsed = HL.parseLine(text);
+    if (!parsed.matched) {
+      HL.toast('어떤 기록인지 못 알아들었어요 · "아침 혈압 118/76" "유독 피곤함" "오후 3시 디카페인"처럼 써 보세요');
+      return;
+    }
+    const before = snapshot();
+    const today = HL.today();
+    const added = [];
+    parsed.items.forEach(it => {
+      const e = {
+        id: HL.uid('e'), date: today, time: it.time || HL.nowTime(), cat: it.cat,
+        name: it.name || '', tags: (it.tags || []).slice(), detail: it.detail || '',
+        intensity: it.intensity || '', src: 'line', memo: ''
+      };
+      if (it.cat === 'bp') { e.sys = it.sys; e.dia = it.dia; if (it.pulse) e.pulse = it.pulse; e.tags = ['혈압']; }
+      HL.state.entries.push(e); added.push(e);
+    });
+
+    let suppMsg = '';
+    if (parsed.suppAll || parsed.supp.length) {
+      const items = HL.suppItemsFor(today);
+      const done = HL.suppDone(today);
+      const targets = parsed.suppAll ? items : parsed.supp;
+      targets.forEach(n => { if (done.indexOf(n) === -1) done.push(n); });
+      HL.state.suppLog[today] = done;
+      suppMsg = parsed.suppAll ? '영양제 ' + items.length + '종 체크' : '영양제 ' + targets.join('·') + ' 체크';
+    }
+
+    let perMsg = '';
+    if (parsed.period === 'start') {
+      const has = HL.periods().some(p => p.start === today);
+      if (!has) { HL.state.cycle.periods = HL.periods().concat([{ start: today, end: null }]); perMsg = '생리 시작일 기록'; }
+    } else if (parsed.period === 'end') {
+      const ps = HL.periods();
+      const last = ps.filter(p => p.start <= today).slice(-1)[0];
+      if (last) { last.end = today; perMsg = '생리 종료 기록'; }
+    }
+
+    HL.state.month = today.slice(0, 7);
+    HL.state.selected = today;
+    HL.state.newIds = added.map(e => e.id);
+    HL.save(true);
+    HL.renderAll();
+
+    const parts = [];
+    added.forEach(e => parts.push(HL.CAT[e.cat].short + ' ' + (e.cat === 'bp' ? e.sys + '/' + e.dia : e.name) + (e.cat === 'symptom' && e.intensity ? ' ' + e.intensity : '')));
+    if (suppMsg) parts.push(suppMsg);
+    if (perMsg) parts.push(perMsg);
+    HL.toast(parts.join(' · '), { label: '되돌리기', fn: () => { restore(before); HL.toast('되돌렸어요'); } });
+    setTimeout(() => { HL.state.newIds = []; }, 2600);
+  };
+
+  /* ---------------- 음성 ---------------- */
+  let recog = null, listening = false;
+  HL.initMic = function () {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const btn = $('#micBtn');
+    if (!SR) { btn.classList.add('unsupported'); }
+    btn.addEventListener('click', () => {
+      if (!SR) {
+        HL.toast('이 브라우저는 음성 인식을 지원하지 않아요 · 키보드로 입력해 주세요');
+        $('#lineInput').focus();
+        return;
+      }
+      if (listening) { try { recog.stop(); } catch (e) {} return; }
+      try {
+        recog = new SR();
+        recog.lang = 'ko-KR';
+        recog.interimResults = true;
+        recog.continuous = false;
+        recog.maxAlternatives = 1;
+      } catch (e) {
+        HL.toast('마이크를 열 수 없어요 · 키보드로 입력해 주세요');
+        return;
+      }
+      listening = true;
+      btn.classList.add('rec');
+      $('#listen').hidden = false;
+      $('#listenText').textContent = '듣고 있어요… 말씀해 주세요';
+      let finalText = '';
+      recog.onresult = ev => {
+        let interim = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const r = ev.results[i];
+          if (r.isFinal) finalText += r[0].transcript;
+          else interim += r[0].transcript;
+        }
+        $('#listenText').textContent = (finalText || interim || '듣고 있어요…');
+        if (finalText) $('#lineInput').value = finalText;
+      };
+      recog.onerror = ev => {
+        const map = { 'not-allowed': '마이크 권한이 필요해요 · 설정에서 허용해 주세요', 'no-speech': '잘 못 들었어요 · 다시 눌러 주세요', 'service-not-allowed': '이 환경에서는 음성 인식을 쓸 수 없어요' };
+        HL.toast(map[ev.error] || '음성 인식이 멈췄어요 · 키보드로 입력해 주세요');
+      };
+      recog.onend = () => {
+        listening = false;
+        btn.classList.remove('rec');
+        if (finalText) {
+          $('#listenText').textContent = '이렇게 들렸어요 · ↑ 를 누르면 기록돼요';
+          setTimeout(() => { $('#listen').hidden = true; }, 2200);
+        } else {
+          $('#listen').hidden = true;
+        }
+      };
+      try { recog.start(); } catch (e) {
+        listening = false; btn.classList.remove('rec'); $('#listen').hidden = true;
+      }
+    });
+  };
+
+  /* ---------------- 진료실 요약 ---------------- */
+  function avg(arr) { return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0; }
+
+  function buildDoctor() {
+    const today = HL.today();
+    const start = HL.addDays(today, -29);
+    const win = HL.state.entries.filter(e => e.date >= start && e.date <= today);
+    const symMap = new Map();
+    win.forEach(e => {
+      if (e.cat !== 'symptom' || e.name === '수면') return;
+      if (!symMap.has(e.name)) symMap.set(e.name, new Set());
+      symMap.get(e.name).add(e.date);
+    });
+    const syms = Array.from(symMap.entries()).map(p => ({ name: p[0], n: p[1].size }))
+      .sort((a, b) => b.n - a.n).slice(0, 5);
+
+    const bps = win.filter(e => e.cat === 'bp' && e.sys).sort((a, b) => (a.date + a.time) < (b.date + b.time) ? -1 : 1);
+    const sys = bps.map(e => e.sys), dia = bps.map(e => e.dia);
+    const bp = bps.length ? {
+      n: bps.length, avgS: Math.round(avg(sys)), avgD: Math.round(avg(dia)),
+      maxS: Math.max.apply(null, sys), maxD: bps[sys.indexOf(Math.max.apply(null, sys))].dia,
+      minS: Math.min.apply(null, sys), minD: bps[sys.indexOf(Math.min.apply(null, sys))].dia,
+      last: bps[bps.length - 1]
+    } : null;
+
+    const medMap = new Map();
+    win.forEach(e => {
+      if (e.cat !== 'med') return;
+      if (!medMap.has(e.name)) medMap.set(e.name, { first: e.date, last: e.date, days: new Set(), detail: e.detail });
+      const m = medMap.get(e.name);
+      m.days.add(e.date);
+      if (e.date < m.first) m.first = e.date;
+      if (e.date >= m.last) { m.last = e.date; m.detail = e.detail; }
+    });
+    const meds = Array.from(medMap.entries()).map(p => ({ name: p[0], m: p[1] }))
+      .sort((a, b) => a.m.last < b.m.last ? 1 : -1);
+
+    const hospAll = HL.state.entries.filter(e => e.cat === 'hospital').sort((a, b) => (a.date + a.time) < (b.date + b.time) ? 1 : -1);
+    const lastHosp = hospAll[0] || null;
+    const nextHosp = hospAll.filter(e => e.next && e.next >= today).sort((a, b) => a.next < b.next ? -1 : 1)[0] || null;
+
+    const suppItems = HL.suppItemsFor(today);
+    const suppDone = HL.suppDone(today);
+    const pats = HL.computePatterns().slice(0, 2);
+    const curP = HL.currentPeriod();
+    const nextP = HL.nextPeriod();
+
+    return { start, today, syms, bp, meds, lastHosp, nextHosp, suppItems, suppDone, pats, curP, nextP, win };
+  }
+
+  function doctorHtml(d) {
+    let html = '';
+
+    html += '<div class="doc-sec"><h3>주요 증상 <span class="n">최근 30일</span></h3>' +
+      (d.syms.length ? '<div>' + d.syms.map(s => {
+        const maxN = d.syms[0].n;
+        const color = s.name === '불면' ? '#9E8EE0' : s.name === '졸림' ? '#C8A24E' : HL.CAT.symptom.color;
+        return '<div class="sx"><span class="sx-name">' + esc(s.name) + '</span>' +
+          '<span class="sx-bar"><i style="width:' + Math.max(8, Math.round(s.n / maxN * 100)) + '%;background:' + color + '"></i></span>' +
+          '<span class="sx-n">' + s.n + '<small>일</small></span></div>';
+      }).join('') + '</div>' : '<div class="pat-empty">최근 30일 증상 기록이 없어요.</div>') +
+      '<p class="doc-warn" style="padding-top:8px">' + (d.syms.length ? '증상은 ' + d.syms.map(s => s.name + ' ' + s.n + '일').join(', ') + ' 순으로 나타났어요.' : '') + '</p>' +
+      '</div>';
+
+    html += '<div class="doc-sec"><h3>최근 혈압 <span class="n">' + (d.bp ? d.bp.n + '회 측정' : '기록 없음') + '</span></h3>';
+    if (d.bp) {
+      html += '<div class="doc-bp">' +
+        '<div class="bx"><b>' + d.bp.avgS + '/' + d.bp.avgD + '</b><span>평균</span></div>' +
+        '<div class="bx"><b>' + d.bp.maxS + '/' + d.bp.maxD + '</b><span>최고</span></div>' +
+        '<div class="bx"><b>' + d.bp.minS + '/' + d.bp.minD + '</b><span>최저</span></div></div>' +
+        '<div class="doc-item"><span class="k" style="background:' + HL.CAT.bp.tint + ';color:' + HL.CAT.bp.deep + '">최근</span>' +
+        '<div class="v"><b>' + HL.md(d.bp.last.date) + ' ' + esc(d.bp.last.time) + ' · ' + d.bp.last.sys + '/' + d.bp.last.dia + '</b>' +
+        '<span>' + (d.bp.last.pulse ? '맥박 ' + d.bp.last.pulse + ' · ' : '') + '최근 30일 ' + d.bp.n + '회 측정</span></div></div>';
+    } else {
+      html += '<div class="pat-empty">최근 30일 혈압 기록이 없어요.</div>';
+    }
+    html += '</div>';
+
+    html += '<div class="doc-sec"><h3>복용 중인 약 · 영양제</h3>';
+    let anyMed = false;
+    d.meds.forEach(p => {
+      anyMed = true;
+      const m = p.m;
+      html += '<div class="doc-item"><span class="k" style="background:' + HL.CAT.med.tint + ';color:' + HL.CAT.med.deep + '">' + HL.md(m.last) + '</span>' +
+        '<div class="v"><b>' + esc(p.name) + '</b><span>' + HL.md(m.first) + ' 시작 · ' + m.days.size + '일 복용' + (m.detail ? ' · ' + esc(m.detail) : '') + '</span></div></div>';
+    });
+    if (d.suppItems.length) {
+      anyMed = true;
+      html += '<div class="doc-item"><span class="k" style="background:#E6F7F1;color:#147A65">영양제</span>' +
+        '<div class="v"><b>' + d.suppItems.map(esc).join(' · ') + '</b><span>오늘 ' + d.suppDone.length + '/' + d.suppItems.length + ' 체크</span></div></div>';
+    }
+    if (!anyMed) html += '<div class="pat-empty">최근 30일 약 기록이 없어요.</div>';
+    html += '</div>';
+
+    html += '<div class="doc-sec"><h3>직전 진료 · 처방</h3>';
+    if (d.lastHosp) {
+      const h = d.lastHosp;
+      html += '<div class="doc-item"><span class="k" style="background:' + HL.CAT.hospital.tint + ';color:' + HL.CAT.hospital.deep + '">' + HL.md(h.date) + '</span>' +
+        '<div class="v"><b>' + esc(h.name) + '</b><span>' + esc(h.rx || h.detail || '진료 기록') + (h.cost ? ' · ' + Number(h.cost).toLocaleString('ko-KR') + '원' : '') + '</span></div></div>';
+      if (d.nextHosp) {
+        html += '<div class="doc-item"><span class="k" style="background:#EEF5FE;color:#2A63A6">예정</span>' +
+          '<div class="v"><b>다음 진료 ' + HL.md(d.nextHosp.next) + ' · ' + esc(d.nextHosp.name) + '</b><span>' + HL.diffDays(d.today, d.nextHosp.next) + '일 후</span></div></div>';
+      }
+    } else {
+      html += '<div class="pat-empty">병원 기록이 없어요.</div>';
+    }
+    html += '</div>';
+
+    if (d.curP || d.nextP) {
+      html += '<div class="doc-sec"><h3>생리 주기</h3><div class="doc-item"><span class="k" style="background:#FDF0F4;color:#A94A68">' +
+        (d.curP ? '생리 ' + (HL.diffDays(d.curP.start, d.today) + 1) + '일째' : '주기') + '</span>' +
+        '<div class="v"><b>' + (d.curP ? '시작 ' + HL.md(d.curP.start) : '최근 시작 기록 없음') + '</b>' +
+        '<span>주기 ' + HL.state.cycle.len + '일 · 생리 ' + HL.state.cycle.periodLen + '일' + (d.nextP ? ' · 다음 예정 ' + HL.md(d.nextP.date) + ' (' + d.nextP.days + '일 후)' : '') + '</span></div></div></div>';
+    }
+
+    html += '<div class="doc-sec"><h3>의심 생활 패턴 <span class="n">앱이 찾은 겹침</span></h3>';
+    if (d.pats.length) {
+      html += d.pats.map(p => '<div class="pattern ' + p.cls + '"><div class="pt"><b>' + esc(p.title) + '</b><em>' + p.frac + ' · ' + p.pct + '%</em></div><p>' + esc(p.desc) + '</p></div>').join('');
+    } else {
+      html += '<div class="pat-empty">아직 뚜렷한 패턴이 없어요.</div>';
+    }
+    html += '</div>';
+
+    html += '<p class="doc-warn">이 화면은 앱에 기록된 내용을 정리한 것이고, 진단이 아닙니다. ' +
+      (d.bp ? '최근 30일 혈압 평균 ' + d.bp.avgS + '/' + d.bp.avgD + 'mmHg. ' : '') +
+      (d.syms.length ? '증상은 ' + d.syms[0].name + ' ' + d.syms[0].n + '일이 가장 많았어요.' : '') + '</p>';
+    return html;
+  }
+
+  function doctorText(d) {
+    const L = [];
+    L.push('진료실 요약 (' + (HL.state.name || '오늘몸') + ')');
+    L.push('최근 30일 · ' + d.start.replace(/-/g, '.') + ' – ' + d.today.replace(/-/g, '.'));
+    L.push('');
+    L.push('[주요 증상]');
+    if (d.syms.length) d.syms.forEach(s => L.push('· ' + s.name + ' ' + s.n + '일'));
+    else L.push('· 기록 없음');
+    L.push('');
+    L.push('[혈압]');
+    if (d.bp) {
+      L.push('· 평균 ' + d.bp.avgS + '/' + d.bp.avgD + 'mmHg · 최고 ' + d.bp.maxS + '/' + d.bp.maxD + ' · 최저 ' + d.bp.minS + '/' + d.bp.minD);
+      L.push('· 최근 ' + d.bp.last.date.replace(/-/g, '.') + ' ' + d.bp.last.time + ' ' + d.bp.last.sys + '/' + d.bp.last.dia + (d.bp.last.pulse ? ' (맥박 ' + d.bp.last.pulse + ')' : ''));
+    } else L.push('· 기록 없음');
+    L.push('');
+    L.push('[복용 중인 약 · 영양제]');
+    d.meds.forEach(p => L.push('· ' + p.name + ' — ' + p.m.first.replace(/-/g, '.') + ' ~ ' + p.m.last.replace(/-/g, '.') + ', ' + p.m.days.size + '일'));
+    if (d.suppItems.length) L.push('· 영양제: ' + d.suppItems.join(', '));
+    if (!d.meds.length && !d.suppItems.length) L.push('· 기록 없음');
+    L.push('');
+    L.push('[직전 진료 · 처방]');
+    if (d.lastHosp) L.push('· ' + d.lastHosp.date.replace(/-/g, '.') + ' ' + d.lastHosp.name + ' — ' + (d.lastHosp.rx || d.lastHosp.detail || '진료') + (d.lastHosp.cost ? ' / ' + d.lastHosp.cost + '원' : ''));
+    if (d.nextHosp) L.push('· 다음 진료: ' + d.nextHosp.next.replace(/-/g, '.') + ' ' + d.nextHosp.name);
+    if (!d.lastHosp) L.push('· 기록 없음');
+    if (d.curP || d.nextP) {
+      L.push('');
+      L.push('[생리 주기]');
+      if (d.curP) L.push('· 생리 중 (시작 ' + d.curP.start.replace(/-/g, '.') + ')');
+      if (d.nextP) L.push('· 다음 예정 ' + d.nextP.date.replace(/-/g, '.'));
+    }
+    L.push('');
+    L.push('[의심 생활 패턴]');
+    if (d.pats.length) d.pats.forEach(p => L.push('· ' + p.title + ' (' + p.frac + ', ' + p.pct + '%)'));
+    else L.push('· 아직 없음');
+    return L.join('\n');
+  }
+
+  HL.openDoctor = function () {
+    const d = buildDoctor();
+    $('#docBody').innerHTML = doctorHtml(d);
+    $('#docRange').textContent = '최근 30일 · ' + d.start.replace(/-/g, '.') + ' – ' + d.today.slice(5).replace('-', '.');
+    HL.openSheet('doctorSheet');
+    $('#docBody').scrollTop = 0;
+  };
+
+  /* ---------------- 설정 ---------------- */
+  let suppDraft = null;
+
+  HL.openSettings = function (focus) {
+    suppDraft = HL.suppItemsFor(HL.today()).slice();
+    renderSettings();
+    HL.openSheet('settingsSheet');
+    $('#setBody').scrollTop = 0;
+    if (focus === 'supp') {
+      const el = $('#suppEditor');
+      if (el) el.scrollIntoView({ block: 'center' });
+    } else if (focus === 'cycle') {
+      const el = $('#cycleEditor');
+      if (el) el.scrollIntoView({ block: 'center' });
+    }
+  };
+
+  function renderSettings() {
+    const s = HL.state;
+    const ps = HL.periods().slice().reverse();
+    $('#setBody').innerHTML =
+      '<div class="set-sec"><h3>앱 이름</h3>' +
+      '<div class="set-row"><label class="fcol"><input id="setName" type="text" value="' + esc(s.name) + '" placeholder="예: 오늘몸" maxlength="12" /></label>' +
+      '<button class="btn dark" id="setNameSave" type="button">저장</button></div>' +
+      '<p class="set-note">홈 화면과 이 화면 상단에 보이는 이름이에요.</p></div>' +
+
+      '<div class="set-sec" id="suppEditor"><h3>내 영양제 세트 <span class="n">' + suppDraft.length + '종</span></h3>' +
+      '<div class="chip-edit">' + (suppDraft.length ? suppDraft.map(n =>
+        '<span class="ce">' + esc(n) + '<button type="button" data-supp-del="' + esc(n) + '" aria-label="빼기">✕</button></span>').join('')
+        : '<span class="set-note" style="margin:0">아직 등록된 영양제가 없어요.</span>') + '</div>' +
+      '<div class="set-row"><label class="fcol"><input id="suppNew" type="text" placeholder="예: 유산균" autocomplete="off" /></label>' +
+      '<button class="btn" id="suppAdd" type="button">추가</button></div>' +
+      '<div class="btn-row" style="margin-top:8px"><button class="btn soft sm" id="suppSave" type="button">이 세트로 저장</button></div>' +
+      '<p class="set-note">오늘 기록 위의 <b>영양제 한 번에 체크</b>에 쓰여요. 세트를 바꾸면 지난 기록은 그대로 남고, 바꾼 날부터 새 세트가 적용돼요.</p></div>' +
+
+      '<div class="set-sec" id="cycleEditor"><h3>생리 주기 <span class="n">최근 ' + (ps.length ? HL.md(ps[0].start) : '기록 없음') + '</span></h3>' +
+      '<div class="row2"><label class="fcol"><span>주기 (일)</span><input id="cyLen" type="number" inputmode="numeric" value="' + s.cycle.len + '" /></label>' +
+      '<label class="fcol"><span>생리 기간 (일)</span><input id="cyPlen" type="number" inputmode="numeric" value="' + s.cycle.periodLen + '" /></label></div>' +
+      '<div class="btn-row" style="margin-top:8px"><button class="btn sm" id="cySave" type="button">주기 저장</button></div>' +
+      '<div class="set-row" style="margin-top:10px"><label class="fcol"><span>생리 시작일 추가</span><input id="cyStart" type="date" value="' + HL.today() + '" /></label>' +
+      '<button class="btn sm" id="cyAdd" type="button">추가</button></div>' +
+      (ps.length ? '<div class="cycle-list">' + ps.slice(0, 6).map(p =>
+        '<div class="cycle-item"><span>' + HL.md(p.start) + ' ~ ' + (p.end ? HL.md(p.end) + ' (' + (HL.diffDays(p.start, p.end) + 1) + '일)' : '진행 중') + '</span>' +
+        '<button type="button" data-del-period="' + p.start + '">지우기</button></div>').join('') + '</div>' : '') +
+      '<p class="set-note">달력에서 날짜를 눌러 <b>생리 시작 / 생리 끝</b>으로도 기록할 수 있어요. 다음 예정일은 마지막 시작일 + 주기로 계산해요.</p></div>' +
+
+      '<div class="set-sec"><h3>데이터 백업</h3>' +
+      '<div class="data-grid">' +
+      '<button class="btn" id="btnExport" type="button">JSON 내보내기</button>' +
+      '<button class="btn" id="btnImport" type="button">JSON 가져오기</button>' +
+      '</div>' +
+      '<p class="backup-note">기록은 이 기기 브라우저에만 저장돼요. 폰을 바꾸거나 앱을 지우기 전에 내보내 두세요.</p>' +
+      '<input id="importFile" type="file" accept="application/json,.json" hidden />' +
+      '<div class="btn-row" style="margin-top:10px">' +
+      '<button class="btn sm" id="btnSample" type="button">샘플 데이터 채우기</button>' +
+      '<button class="btn sm warn" id="btnClear" type="button">샘플 비우기</button>' +
+      '</div>' +
+      '<p class="backup-note">샘플은 둘러보기용 기록이에요. <b>샘플 비우기</b>를 누르면 기록이 모두 지워지고 내 기록을 시작할 수 있어요. (영양제 세트·주기 설정은 남아요)</p>' +
+      '</div>' +
+
+      '<div class="set-sec"><h3>앱 정보</h3>' +
+      '<p class="set-note" style="margin:0">' + esc(HL.state.name) + ' v1 · 기록 ' + HL.state.entries.length + '건 · 이 기기에 저장됨<br />' +
+      '혈압·증상·생활 기록과 생리 주기를 한 곳에 모아 진료 때 보여줄 수 있는 개인 기록 노트예요.</p></div>';
+
+    bindSettings();
+  }
+
+  function bindSettings() {
+    const s = HL.state;
+    $('#setNameSave').addEventListener('click', () => {
+      const v = $('#setName').value.trim();
+      if (!v) { HL.toast('이름을 적어 주세요'); return; }
+      s.name = v; HL.save(true); HL.renderAll(); HL.toast('앱 이름을 "' + v + '"(으)로 바꿨어요');
+    });
+
+    $('#suppAdd').addEventListener('click', () => {
+      const v = $('#suppNew').value.trim();
+      if (!v) return;
+      if (suppDraft.indexOf(v) !== -1) { HL.toast('이미 들어 있어요'); return; }
+      suppDraft.push(v); renderSettings();
+      const el = $('#suppNew'); if (el) el.value = '';
+    });
+    $('#suppNew').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); $('#suppAdd').click(); } });
+    HL.$$('#setBody [data-supp-del]').forEach(b => b.addEventListener('click', () => {
+      const n = b.getAttribute('data-supp-del');
+      suppDraft = suppDraft.filter(x => x !== n);
+      renderSettings();
+    }));
+    $('#suppSave').addEventListener('click', () => {
+      const today = HL.today();
+      const cur = HL.suppItemsFor(today);
+      if (cur.join('|') === suppDraft.join('|')) { HL.toast('이미 이 세트를 쓰고 있어요'); return; }
+      s.supp.sets = (s.supp.sets || []).filter(x => x.from !== today).concat([{ from: today, items: suppDraft.slice() }])
+        .sort((a, b) => a.from < b.from ? -1 : 1);
+      HL.save(true); renderSettings(); HL.renderAll();
+      HL.toast('영양제 ' + suppDraft.length + '종 세트를 저장했어요');
+    });
+
+    $('#cySave').addEventListener('click', () => {
+      const len = +$('#cyLen').value, plen = +$('#cyPlen').value;
+      if (!(len >= 18 && len <= 45)) { HL.toast('주기는 18~45일 사이로 적어 주세요'); return; }
+      if (!(plen >= 1 && plen <= 10)) { HL.toast('생리 기간은 1~10일 사이로 적어 주세요'); return; }
+      s.cycle.len = len; s.cycle.periodLen = plen;
+      HL.save(true); renderSettings(); HL.renderAll(); HL.toast('주기 ' + len + '일 · 생리 ' + plen + '일로 저장했어요');
+    });
+    $('#cyAdd').addEventListener('click', () => {
+      const d = $('#cyStart').value;
+      if (!d) return;
+      if (HL.periods().some(p => p.start === d)) { HL.toast('이미 기록된 날짜예요'); return; }
+      s.cycle.periods = HL.periods().concat([{ start: d, end: null }]);
+      HL.save(true); renderSettings(); HL.renderAll(); HL.toast(HL.md(d) + ' 생리 시작일을 추가했어요');
+    });
+    HL.$$('#setBody [data-del-period]').forEach(b => b.addEventListener('click', () => {
+      const d = b.getAttribute('data-del-period');
+      s.cycle.periods = HL.periods().filter(p => p.start !== d);
+      HL.save(true); renderSettings(); HL.renderAll(); HL.toast(HL.md(d) + ' 기록을 지웠어요');
+    }));
+
+    $('#btnExport').addEventListener('click', exportJson);
+    $('#btnImport').addEventListener('click', () => $('#importFile').click());
+    $('#importFile').addEventListener('change', ev => {
+      const f = ev.target.files && ev.target.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result));
+          if (!data || !Array.isArray(data.entries)) throw new Error('bad');
+          HL.state.entries = data.entries;
+          if (data.supp && Array.isArray(data.supp.sets)) HL.state.supp.sets = data.supp.sets;
+          if (data.suppLog && typeof data.suppLog === 'object') HL.state.suppLog = data.suppLog;
+          if (data.cycle) HL.state.cycle = Object.assign(HL.state.cycle, data.cycle);
+          if (data.name) HL.state.name = String(data.name).slice(0, 12);
+          HL.save(true); HL.renderAll(); renderSettings();
+          HL.toast(data.entries.length + '건을 불러왔어요');
+        } catch (e) {
+          HL.toast('백업 파일을 읽지 못했어요 · 이 앱에서 내보낸 JSON인지 확인해 주세요');
+        }
+      };
+      reader.readAsText(f);
+      ev.target.value = '';
+    });
+    $('#btnSample').addEventListener('click', () => {
+      HL.loadSample(true);
+      HL.state.month = HL.today().slice(0, 7);
+      HL.state.selected = HL.today();
+      HL.renderAll(); renderSettings();
+      HL.toast('샘플 기록을 채웠어요 · 둘러보고 비우면 내 기록을 시작할 수 있어요');
+    });
+    $('#btnClear').addEventListener('click', () => {
+      const before = snapshot();
+      HL.clearSample();
+      HL.renderAll(); renderSettings();
+      HL.toast('기록을 비웠어요 · 이제 내 기록을 남겨 보세요', {
+        label: '되돌리기', fn: () => { restore(before); renderSettings(); HL.toast('되돌렸어요'); }
+      });
+    });
+  }
+
+  function exportJson() {
+    const data = {
+      app: '오늘몸', version: 1, exportedAt: new Date().toISOString(),
+      name: HL.state.name, entries: HL.state.entries,
+      supp: HL.state.supp, suppLog: HL.state.suppLog, cycle: HL.state.cycle
+    };
+    const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a');
+    const d = new Date();
+    a.href = URL.createObjectURL(blob);
+    a.download = '오늘몸-백업-' + d.getFullYear() + HL.pad(d.getMonth() + 1) + HL.pad(d.getDate()) + '.json';
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+    HL.toast('백업 파일을 내보냈어요 (' + HL.state.entries.length + '건)');
+  }
+
+  /* ---------------- 시트 버튼 ---------------- */
+  HL.bindSheets = function () {
+    /* 직접 입력 */
+    $('#catPick').addEventListener('click', ev => {
+      const b = ev.target.closest('[data-cat]');
+      if (!b) return;
+      draft.cat = b.getAttribute('data-cat');
+      draft.name = '';
+      $('#fName').value = '';
+      paintEntryForm();
+    });
+    $('#fChips').addEventListener('click', ev => {
+      const b = ev.target.closest('[data-fchip]');
+      if (!b) return;
+      $('#fName').value = b.getAttribute('data-fchip');
+      draft.name = b.getAttribute('data-fchip');
+    });
+    document.querySelectorAll('#fIntensity button').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('#fIntensity button').forEach(x => x.classList.remove('is-on'));
+      b.classList.add('is-on');
+    }));
+    document.querySelectorAll('#fFood button').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('#fFood button').forEach(x => x.classList.remove('is-on'));
+      b.classList.add('is-on');
+    }));
+    $('#entrySave').addEventListener('click', saveEntry);
+    $('#entryDel').addEventListener('click', deleteEntry);
+    $('#entryClose').addEventListener('click', HL.closeSheets);
+
+    /* 진료실 */
+    $('#docClose').addEventListener('click', HL.closeSheets);
+    $('#docDone').addEventListener('click', HL.closeSheets);
+    $('#docCopy').addEventListener('click', () => {
+      const text = doctorText(buildDoctor());
+      const done = () => HL.toast('요약을 복사했어요 · 문자에 붙여넣기 하세요');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, () => {
+          const ta = document.createElement('textarea');
+          ta.value = text; document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); done(); } catch (e) { HL.toast('복사가 막혔어요 · 화면을 그대로 보여주세요'); }
+          ta.remove();
+        });
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); done(); } catch (e) { HL.toast('복사가 막혔어요 · 화면을 그대로 보여주세요'); }
+        ta.remove();
+      }
+    });
+
+    /* 설정 */
+    $('#setClose').addEventListener('click', HL.closeSheets);
+    $('#setDone').addEventListener('click', HL.closeSheets);
+    $('#backdrop').addEventListener('click', HL.closeSheets);
+    document.addEventListener('keydown', ev => {
+      if (ev.key === 'Escape') {
+        if (!$('#entrySheet').hidden || !$('#doctorSheet').hidden || !$('#settingsSheet').hidden) HL.closeSheets();
+      }
+    });
+  };
+})(window.HL);
