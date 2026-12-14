@@ -247,7 +247,10 @@
       if (wd === 6) cls.push('sat');
       if (key === TODAY) cls.push('today');
       if (key === state.selected) cls.push('sel');
-      if (hit) { if (hit.has(key)) cls.push('hit'); else cls.push('dim'); }
+      if (hit) {
+        if (hit.has(key)) cls.push('hit');
+        else if (!(trig && trig.has(key))) cls.push('dim');
+      }
       if (trig && trig.has(key)) cls.push('trig');
 
       var cats = inMonth ? dayCats(key, map).filter(function (c) { return ORDER.indexOf(c) !== -1; }) : [];
@@ -364,6 +367,7 @@
       : '<span style="font-size:11px;font-weight:600;color:#B78D6F">이 달에는 증상 기록이 없어요</span>';
 
     $('#lensBar').classList.toggle('is-on', !!state.symptom);
+    $('#view-calendar').classList.toggle('lens-on', !!state.symptom);
     $('#lensOff').hidden = !state.symptom;
 
     var card = $('#lensCard');
