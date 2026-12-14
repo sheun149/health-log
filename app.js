@@ -157,10 +157,6 @@
           if (e.cat === 'symptom') return;
           e.tags.forEach(function (t) {
             if (!toks.has(t)) toks.set(t, { date: dk, entry: e });
-            else {
-              var cur = toks.get(t);
-              if (cur.date !== dk && dk === k) toks.set(t, { date: dk, entry: e });
-            }
           });
         });
       });
@@ -192,7 +188,7 @@
       var found = null;
       p.toks.forEach(function (v, t) {
         if (tokens.indexOf(t) === -1) return;
-        if (!found || (v.date === p.day && found.date !== p.day)) found = { date: v.date, entry: v.entry };
+        if (!found) found = { date: v.date, entry: v.entry };
       });
       if (!found) return;
       hitDays.push(p.day);
@@ -251,9 +247,13 @@
 
       var cats = inMonth ? dayCats(key, map).filter(function (c) { return ORDER.indexOf(c) !== -1; }) : [];
       var glowSet = trig && trig.has(key) ? (trigCats[key] || {}) : {};
+      var symName = lens && lens.sym ? lens.sym : null;
       cats.sort(function (a, b) {
         var ga = glowSet[a] ? 0 : 1, gb = glowSet[b] ? 0 : 1;
         if (ga !== gb) return ga - gb;
+        var sa = (symName && firstNameFor(key, a, map) === symName) ? 0 : 1;
+        var sb = (symName && firstNameFor(key, b, map) === symName) ? 0 : 1;
+        if (sa !== sb) return sa - sb;
         return DISPLAY.indexOf(a) - DISPLAY.indexOf(b);
       });
 

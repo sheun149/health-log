@@ -182,7 +182,7 @@ mark { background: none; color: inherit; }
   transition: background .2s, color .2s, border-color .2s;
 }
 .lens-label svg { width: 12px; height: 12px; }
-.lens-row.is-on .lens-label { background: var(--c-symptom); border-color: var(--c-symptom); color: #fff; }
+.lens-row.is-on .lens-label { background: #FFE6D3; border-color: rgba(240, 154, 92, .5); color: #A9521D; }
 .chips { flex: 1; min-width: 0; display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; padding: 1px 0; }
 .chips::-webkit-scrollbar { display: none; }
 .chip {
@@ -236,7 +236,8 @@ mark { background: none; color: inherit; }
 .lc-x svg { width: 11px; height: 11px; }
 .lc-x:active { background: rgba(240, 154, 92, .14); }
 .lc-claim {
-  font-size: 14.5px; font-weight: 700; line-height: 1.52; color: #3A2C22; letter-spacing: -.025em;
+  font-size: 14px; font-weight: 700; line-height: 1.5; color: #3A2C22; letter-spacing: -.025em;
+  word-break: keep-all;
 }
 .lc-claim b { font-weight: 800; color: var(--d-symptom); }
 .lc-claim mark {
@@ -249,27 +250,28 @@ mark { background: none; color: inherit; }
   padding: 2px 7px; border-radius: 999px; margin-left: 5px; vertical-align: 2px;
   font-variant-numeric: tabular-nums;
 }
-.lc-rows { margin: 12px 0 11px; display: grid; gap: 5px; }
+.lc-rows { margin: 10px 0 9px; display: grid; gap: 4px; }
 .lc-row {
   display: flex; align-items: center; gap: 6px;
-  font-size: 11px; font-weight: 700; color: var(--ink-3); letter-spacing: -.01em;
+  font-size: 10.5px; font-weight: 700; color: var(--ink-3); letter-spacing: -.01em;
 }
-.lc-row .lc-date { font-variant-numeric: tabular-nums; color: var(--ink-4); min-width: 30px; }
+.lc-row .lc-date { font-variant-numeric: tabular-nums; color: var(--ink-4); min-width: 27px; }
 .lc-row .lc-what {
-  flex: 1; min-width: 0; color: #7A4A16; font-weight: 800;
+  color: #7A4A16; font-weight: 800;
   background: linear-gradient(180deg, transparent 54%, rgba(255, 212, 120, .55) 54%);
   padding: 0 2px; border-radius: 2px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 88px;
 }
-.lc-row .lc-arrow { color: var(--ink-4); font-weight: 800; }
+.lc-row .lc-arrow { color: var(--ink-4); font-weight: 800; margin-left: auto; }
 .lc-row .lc-sym {
   color: var(--d-symptom); background: var(--t-symptom); border-radius: 6px; padding: 2px 6px;
-  font-size: 10.5px; font-weight: 800; white-space: nowrap;
+  font-size: 10px; font-weight: 800; white-space: nowrap;
 }
 .lc-note {
-  font-size: 10.5px; font-weight: 600; color: #B08E76; line-height: 1.5;
-  border-top: 1px dashed rgba(240, 154, 92, .3); padding-top: 9px;
-  letter-spacing: -.01em;
+  font-size: 10px; font-weight: 600; color: #B08E76; line-height: 1.5;
+  border-top: 1px dashed rgba(240, 154, 92, .3); padding-top: 8px;
+  letter-spacing: -.01em; word-break: keep-all;
 }
 .lc-weak { border-color: var(--line); background: linear-gradient(158deg, #FAF9F7, #fff 60%); box-shadow: var(--shadow); }
 .lc-weak .lc-claim { color: var(--ink-2); }
