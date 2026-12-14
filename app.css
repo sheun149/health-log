@@ -4,6 +4,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; padding: 0; }
+h1, h2, h3, h4, p { margin: 0; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, sans-serif;
@@ -94,9 +95,12 @@ a { color: inherit; }
   position: sticky;
   top: 0;
   z-index: 30;
-  background: linear-gradient(180deg, rgba(251, 250, 248, .97) 62%, rgba(251, 250, 248, .78) 88%, rgba(251, 250, 248, 0));
-  backdrop-filter: saturate(140%) blur(8px);
-  -webkit-backdrop-filter: saturate(140%) blur(8px);
+  background: var(--paper);
+}
+.topbar::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+  background: rgba(26, 22, 34, .055);
+  pointer-events: none;
 }
 .brand { min-width: 0; }
 .brand h1 {

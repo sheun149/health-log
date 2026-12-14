@@ -247,13 +247,7 @@
   function monthSeries(days) {
     const out = [];
     const base = HL.toDate(HL.today());
-    let span = 11;
-    if (days.length) {
-      const first = days.slice().sort()[0];
-      const d0 = HL.toDate(first.slice(0, 7) + '-01');
-      const diff = (base.getFullYear() - d0.getFullYear()) * 12 + (base.getMonth() - d0.getMonth());
-      if (diff >= 0 && diff < 11) span = diff;
-    }
+    const span = 5;   // 최근 6개월
     for (let i = span; i >= 0; i--) {
       const d = new Date(base.getFullYear(), base.getMonth() - i, 1);
       const mk = d.getFullYear() + '-' + HL.pad(d.getMonth() + 1);
@@ -295,9 +289,8 @@
       ' ' + dia.map((v, i) => 'L' + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).reverse().join(' ') + ' Z';
     const dots = pts.map((p, i) => '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(p.sys).toFixed(1) + '" r="' + (i === pts.length - 1 ? 3.2 : 2.1) + '" fill="#E2675F"/>').join('');
     return '<div class="chart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="혈압 추이">' +
-      '<defs><linearGradient id="bpg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E2675F" stop-opacity=".16"/><stop offset="1" stop-color="#E2675F" stop-opacity="0"/></linearGradient></defs>' +
       g +
-      '<path d="' + area + '" fill="url(#bpg)"/>' +
+      '<path d="' + area + '" fill="#E2675F" fill-opacity=".075"/>' +
       '<path d="' + path(sys) + '" fill="none" stroke="#E2675F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>' +
       '<path d="' + path(dia) + '" fill="none" stroke="#E2675F" stroke-opacity=".48" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 3"/>' +
       dots +
@@ -348,7 +341,7 @@
       const pi = HL.periodInfo(e.date);
       const tags = [];
       if (pi && ['start', 'in', 'end'].indexOf(pi.kind) !== -1) tags.push('생리 ' + pi.day + '일째');
-      if (entries().some(x => x.date === e.date && x.cat === 'caffeine')) tags.push('카페인');
+      if (entries().some(x => x.date === e.date && x.cat === 'caffeine' && (x.time || '') <= (e.time || '99:99'))) tags.push('카페인');
       return '<div class="dlrow">' +
         '<div class="dl-when"><b>' + HL.md(e.date) + '</b> ' + esc(e.time || '') + '</div>' +
         '<div class="dl-what"><div class="nm">' + e.sys + ' / ' + e.dia + '</div>' +
