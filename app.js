@@ -63,6 +63,7 @@
     ['2026-12-08', '08:10', 'med',      '소청룡탕',     ['한약'],                    '1일째'],
     ['2026-12-08', '08:30', 'med',      '유산균',       ['영양제'],                  '1포'],
     ['2026-12-08', '19:30', 'exercise', '순환운동',     ['운동', '유산소'],          '25분'],
+    ['2026-12-09', '08:10', 'med',      '소청룡탕',     ['한약'],                    '2일째'],
     ['2026-12-09', '15:40', 'caffeine', '아메리카노',   ['카페인'],                  '1잔'],
     ['2026-12-09', '18:30', 'symptom',  '콧물',         ['콧물', '비염'],            '저녁에 심해짐'],
     ['2026-12-09', '22:40', 'food',     '곱창',         ['야식', '기름진'],          '야식 · 기름진'],
@@ -488,14 +489,20 @@
           '<span class="sx-n">' + s.n + '<small>일</small></span></div>';
       }).join('') + '</div>';
 
+    // 약: 최근 복용 순
+    var meds = Array.from(medMap.entries()).sort(function (a, b) {
+      if (a[1].last !== b[1].last) return a[1].last < b[1].last ? 1 : -1;
+      return b[1].days.size - a[1].days.size;
+    });
+
     html += '<div class="doc-sec"><h3>복용 중인 약 · 영양제</h3>' +
-      Array.from(medMap.entries()).map(function (p) {
+      meds.map(function (p) {
         var name = p[0], m = p[1];
-        var span = diffDays(m.first, m.last) + 1;
         var note = name === '유산균'
           ? '최근 ' + md(m.last) + ' · ' + m.days.size + '일 복용'
-          : md(m.first) + ' 시작 · ' + (m.days.size) + '일째 복용' + (m.detail ? ' (' + esc(m.detail) + ')' : '');
-        return '<div class="doc-item"><span class="k" style="background:' + CAT.med.tint + ';color:' + CAT.med.deep + '">' + esc(name) + '</span>' +
+          : md(m.first) + ' 시작 · ' + m.days.size + '일 복용' +
+            (m.last === TODAY && /마지막/.test(m.detail || '') ? ' · 오늘로 마무리' : '');
+        return '<div class="doc-item"><span class="k" style="background:' + CAT.med.tint + ';color:' + CAT.med.deep + '">' + md(m.last) + '</span>' +
           '<div class="v"><b>' + esc(name) + '</b><span>' + note + '</span></div></div>';
       }).join('') + '</div>';
 
@@ -570,7 +577,8 @@
     { cat: 'hospital', words: ['병원', '진료', '소아과'], name: '병원', tags: ['병원'] }
   ];
 
-  var FALLBACK_TIME = { exercise: '19:00', symptom: '21:10', food: '21:30', caffeine: '15:00', med: '08:00', hospital: '10:30' };
+  function toMin(t) { var p = t.split(':'); return (+p[0]) * 60 + (+p[1]); }
+  function fromMin(m) { m = Math.max(0, Math.min(23 * 60 + 59, m)); return pad(Math.floor(m / 60)) + ':' + pad(m % 60); }
 
   function parseTime(text) {
     var m = text.match(/(오전|오후|아침|점심|저녁|밤|새벽)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?/);
@@ -608,8 +616,15 @@
       if (mins && hit.cat === 'exercise') detail = mins[1] + '분';
       if (hit.cat === 'food') detail = /야식|밤|자다/.test(t) ? '야식' : '식사';
       if (hit.cat === 'caffeine') detail = '1잔';
-      var time = parseTime(t) || FALLBACK_TIME[hit.cat] || '21:10';
+      var time = parseTime(t);
       out.push({ cat: hit.cat, name: hit.name, tags: hit.tags.slice(), detail: detail, time: time });
+    });
+
+    // 시간을 안 쓴 항목은 '지금'부터 앞선 기록 뒤로 이어 붙인다
+    var cursor = 22 * 60 + 23;
+    out.forEach(function (o) { if (o.time && toMin(o.time) > cursor) cursor = toMin(o.time); });
+    out.forEach(function (o) {
+      if (!o.time) { cursor += 6; o.time = fromMin(cursor); }
     });
     return out;
   }
