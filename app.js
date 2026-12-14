@@ -369,6 +369,8 @@
     $('#lensBar').classList.toggle('is-on', !!state.symptom);
     $('#view-calendar').classList.toggle('lens-on', !!state.symptom);
     $('#lensOff').hidden = !state.symptom;
+    var lab = document.querySelector('.lens-label');
+    if (lab) lab.style.display = state.symptom ? 'none' : '';
 
     var card = $('#lensCard');
     if (!state.symptom) { card.hidden = true; card.innerHTML = ''; return; }
