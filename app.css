@@ -306,12 +306,12 @@ mark { background: none; color: inherit; }
 }
 .dow .sun { color: #D59090; }
 .dow .sat { color: #8FA8D6; }
-.grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 63px; }
+.grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 56px; }
 
 .day {
   position: relative;
   display: flex; flex-direction: column; align-items: center;
-  padding: 4px 1px 0; min-width: 0; overflow: hidden;
+  padding: 3px 1px 0; min-width: 0; overflow: hidden;
   border-radius: 10px;
   transition: opacity .3s ease, background .3s ease, transform .12s ease;
 }
@@ -345,7 +345,7 @@ mark { background: none; color: inherit; }
   transition: box-shadow .25s, background .25s, opacity .25s;
 }
 .more {
-  position: absolute; right: 2px; bottom: 1px;
+  position: absolute; top: 2px; right: 2px;
   font-size: 7px; font-weight: 800; color: var(--ink-4);
   letter-spacing: -.02em; pointer-events: none;
 }
