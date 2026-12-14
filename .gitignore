@@ -1,0 +1,7 @@
+opt*.html
+compare.html
+insight.html
+*.py
+style.css
+__pycache__/
+render*.py
