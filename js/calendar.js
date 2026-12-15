@@ -293,7 +293,7 @@
     /* 타임라인 */
     if (!list.length) {
       $('#timeline').innerHTML = flt.length && all.length
-        ? '<div class="empty"><p>고른 카테고리 기록은 없어요</p><small>이 날은 다른 기록 ' + all.length + '건이 있어요 · 달력 아래 `필터 끄기`로 모두 볼 수 있어요</small></div>'
+        ? '<div class="empty"><p>고른 카테고리 기록은 없어요</p><small>이 날은 다른 기록 ' + all.length + '건이 있어요 · 달력 아래 <b>필터 끄기</b>로 모두 볼 수 있어요</small></div>'
         : '<div class="empty"><p>이 날은 기록이 없어요</p><small>아래 한 줄 입력으로 바로 남길 수 있어요</small></div>';
       return;
     }

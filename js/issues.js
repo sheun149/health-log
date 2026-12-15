@@ -20,6 +20,11 @@
     return i === -1 ? 90 : i;
   }
   function stageOf(it) { return HL.issueStage(it && it.status); }
+  /* '주의로' / '관리 중으로' — 받침에 맞춰 조사 붙이기 */
+  function toRo(key) {
+    const l = HL.issueStage(key).label;
+    return l + (l === '주의' ? '로' : '으로');
+  }
   function lastLogDate(it) {
     let d = '';
     (it.log || []).forEach(l => { if (l && l.date && l.date > d) d = l.date; });
@@ -162,7 +167,7 @@
           '<div><p class="ht">' + esc(l.text || '기록') + '</p>' +
           (st ? '<p class="hc">상태 <b>' + st.label + '</b>' + (l.note ? ' · ' + esc(l.note) : '') + '</p>'
             : (l.note ? '<p class="hc">' + esc(l.note) + '</p>' : '')) + '</div></div>';
-      }).join('') : '<p class="iv-hempty">아직 기록이 없어요 · `+ 오늘 변화 기록`으로 남겨 보세요</p>') +
+      }).join('') : '<p class="iv-hempty">아직 기록이 없어요 · 아래 ＋ 오늘 변화 기록으로 남겨 보세요</p>') +
       '</div>';
   }
 
@@ -214,7 +219,7 @@
     setStatus(it, next);
     paintIssue(it);
     HL.renderIssues();
-    HL.toast('상태를 ' + HL.issueStage(next).label + '으로 바꿨어요');
+    HL.toast('상태를 ' + toRo(next) + ' 바꿨어요');
   };
 
   /* ---------- 등록 · 수정 시트 ---------- */
@@ -363,7 +368,7 @@
     const note = from !== to ? HL.issueStage(from).label + ' → ' + HL.issueStage(to).label : '';
     it.log.push({
       id: HL.uid('il'), date: date,
-      text: text || HL.issueStage(to).label + '으로 바꿈',
+      text: text || toRo(to) + ' 바꿈',
       status: to, note: note
     });
     it.status = to;
@@ -408,7 +413,7 @@
         if (setStatus(it, st.getAttribute('data-stage'))) {
           paintIssue(it);
           HL.renderIssues();
-          HL.toast('상태를 ' + HL.issueStage(it.status).label + '으로 기록했어요');
+          HL.toast('상태를 ' + toRo(it.status) + ' 기록했어요');
         }
         return;
       }
