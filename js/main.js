@@ -39,9 +39,16 @@
   };
 
   /* ---------------- 첫 방문 ---------------- */
+  /* 생리·영양제 체크·검진·사진처럼 entries 밖에 있는 기록까지 전부 확인한다.
+     (예전에는 entries만 봐서, 생리 기록만 있으면 '처음 오셨네요' 카드가 계속 떴다) */
+  function hasAnyRecord() {
+    return HL.stateHasRecords ? HL.stateHasRecords(HL.state) : !!(HL.state.entries && HL.state.entries.length);
+  }
+
   function maybeWelcome() {
     if (localStorage.getItem('healthlog:welcomed')) return;
-    if (HL.state.entries.length) return;
+    /* 어떤 기록이든 하나라도 있으면 첫 방문 카드를 띄우지 않고 '본 적 있음'으로만 표시 */
+    if (hasAnyRecord()) { localStorage.setItem('healthlog:welcomed', '1'); return; }
     const view = $('#view-calendar');
     const div = document.createElement('section');
     div.className = 'card welcome';
@@ -59,18 +66,26 @@
     div.addEventListener('click', ev => {
       const b = ev.target.closest('[data-welcome]');
       if (!b) return;
+      const kind = b.getAttribute('data-welcome');
       localStorage.setItem('healthlog:welcomed', '1');
-      if (b.getAttribute('data-welcome') === 'sample') {
+      if (kind === 'sample') {
+        /* 카드는 기록이 없을 때만 뜨지만, 혹시라도 기록이 있으면 절대 덮어쓰지 않는다 */
+        if (hasAnyRecord()) {
+          div.remove();
+          HL.toast('이미 남긴 기록이 있어요 · 샘플은 채우지 않았어요');
+          return;
+        }
         HL.loadSample(true);
         HL.state.month = HL.today().slice(0, 7);
         HL.state.selected = HL.today();
         HL.renderAll();
         HL.toast('샘플 기록을 채웠어요 · 눌러 보면서 둘러보세요');
       } else {
-        HL.loadSample(true);
-        HL.clearSample();
-        HL.renderAll();
+        /* '빈 상태로 시작' — 카드만 닫는다. 기록은 절대 건드리지 않는다.
+           (예전에는 loadSample→clearSample이 돌아 저장된 기록을 통째로 지웠다) */
+        div.remove();
         HL.toast('준비됐어요 · 아래 한 줄 입력으로 첫 기록을 남겨 보세요');
+        return;
       }
       div.remove();
     });
@@ -203,6 +218,9 @@
     renderCheckup: () => HL.renderCheckup(),
     openFile: id => HL.openFile(id),
     weightEntries: () => HL.weightEntries(),
-    sleepNights: () => HL.sleepNights()
+    sleepNights: () => HL.sleepNights(),
+    hasAnyRecord: () => hasAnyRecord(),
+    snapshotSafety: s => HL.snapshotSafety(s),
+    restoreSafety: () => HL.restoreSafety()
   };
 })(window.HL);

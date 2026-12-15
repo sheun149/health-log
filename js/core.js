@@ -137,6 +137,7 @@ window.HL = window.HL || {};
   HL.NAME = '바디체크';
   HL.TAGLINE = '건강 · 컨디션 · 패턴';
   HL.KEY = 'healthlog:v1';
+  HL.SAFETY_KEY = 'healthlog:v1:safety';   /* 초기화 직전 자동 안전 백업 (1개 보관) */
   HL.suppItemsFor = function (date) {
     const sets = (HL.state.supp.sets || []).slice().sort((a, b) => a.from < b.from ? -1 : 1);
     let items = sets.length ? sets[0].items.slice() : [];
@@ -522,7 +523,59 @@ window.HL = window.HL || {};
     ];
   };
 
+  /* ---------------- 안전 백업 ---------------- */
+  /* 어떤 기록이든 하나라도 들어 있는 상태인지 (entries 밖의 기록 포함) */
+  HL.stateHasRecords = function (s) {
+    s = s || {};
+    const periods = (s.cycle && Array.isArray(s.cycle.periods)) ? s.cycle.periods : [];
+    return !!( (Array.isArray(s.entries) && s.entries.length) ||
+      periods.length ||
+      Object.keys(s.suppLog || {}).length ||
+      (Array.isArray(s.checkups) && s.checkups.length) ||
+      (Array.isArray(s.files) && s.files.length) );
+  };
+
+  /* 지우기·샘플 채우기 직전에 현재 기록을 통째로 1개 보관해 둔다 */
+  HL.snapshotSafety = function (state) {
+    try {
+      let src = state;
+      if (!src && HL.stateHasRecords(HL.state)) src = HL.state;
+      if (!src) {
+        const raw = localStorage.getItem(HL.KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && HL.stateHasRecords(parsed)) src = parsed;
+      }
+      if (!src || !HL.stateHasRecords(src)) return null;
+      const payload = { at: new Date().toISOString(), app: 'healthlog', data: JSON.parse(JSON.stringify(src)) };
+      localStorage.setItem(HL.SAFETY_KEY, JSON.stringify(payload));
+      return payload;
+    } catch (e) { return null; }
+  };
+
+  /* 보관해 둔 안전 백업을 되돌린다 (되돌리기 직전 상태는 :before-restore에 다시 보관) */
+  HL.restoreSafety = function () {
+    try {
+      const raw = localStorage.getItem(HL.SAFETY_KEY);
+      if (!raw) return null;
+      const payload = JSON.parse(raw);
+      const data = payload && payload.data;
+      if (!data) return null;
+      const now = localStorage.getItem(HL.KEY);
+      if (now) { try { localStorage.setItem(HL.SAFETY_KEY + ':before-restore', now); } catch (e) {} }
+      localStorage.removeItem(HL.SAFETY_KEY);
+      HL.state = Object.assign(HL.defaultState(), data);
+      HL.state.month = HL.state.month || HL.today().slice(0, 7);
+      HL.state.selected = HL.state.selected || HL.today();
+      HL.save(true);
+      if (HL.renderAll) HL.renderAll();
+      if (HL.renderCheckup) HL.renderCheckup();
+      return payload;
+    } catch (e) { return null; }
+  };
+
   HL.loadSample = function (silent) {
+    /* 샘플은 상태를 통째로 바꿔치기하므로, 기존 기록이 있으면 먼저 안전 보관 */
+    HL.snapshotSafety();
     const s = HL.SAMPLE();
     s.month = HL.state.month || HL.today().slice(0, 7);
     s.selected = HL.state.selected || HL.today();
@@ -536,6 +589,8 @@ window.HL = window.HL || {};
   };
 
   HL.clearSample = function () {
+    /* 기록을 지우기 직전 상태를 자동으로 1개 보관해 둔다 */
+    HL.snapshotSafety();
     const ids = (HL.state.files || []).map(f => f.id);
     HL.state.entries = [];
     HL.state.suppLog = {};
