@@ -152,15 +152,16 @@
     /* 생리 시작 / 끝 */
     const pi = HL.periodInfo(k);
     const isStart = !!(pi && pi.kind === 'start');
-    const inP = !!(pi && (pi.kind === 'in' || pi.kind === 'end' || pi.kind === 'start'));
-    const hasPeriod = HL.periods().length;
+    /* 시작일에서 14일 안쪽이면 기간(5일) 설정과 상관없이 `생리 끝`을 누를 수 있다 */
+    const recentP = HL.periods().filter(p => p.start <= k && HL.diffDays(p.start, k) <= 14);
+    const canEnd = recentP.length > 0;
+    const isEnd = !!(pi && pi.kind === 'end');
     $('#cycleActions').innerHTML =
       '<button class="cy-btn' + (isStart ? ' on' : '') + '" type="button" data-cycle="start">' +
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 6v12M6 12h12"/></svg>' +
       (isStart ? '생리 시작일' : '생리 시작') + '</button>' +
-      '<button class="cy-btn end' + (pi && pi.kind === 'end' ? ' on' : '') + '" type="button" data-cycle="end"' + (inP ? '' : ' disabled style="opacity:.45"') + '>' +
-      (pi && pi.kind === 'end' ? '생리 끝난 날' : '생리 끝') + '</button>' +
-      (hasPeriod ? '' : '');
+      '<button class="cy-btn end' + (isEnd ? ' on' : '') + '" type="button" data-cycle="end"' + (canEnd ? '' : ' disabled style="opacity:.45"') + '>' +
+      (isEnd ? '생리 끝난 날' : '생리 끝') + '</button>';
 
     /* 영양제 */
     const items = HL.suppItemsFor(k);
@@ -264,8 +265,14 @@
 
   HL.togglePeriodEnd = function (k) {
     const ps = HL.periods();
-    const hit = ps.filter(p => p.start <= k).slice(-1)[0];
-    if (!hit) { HL.toast('생리 시작일을 먼저 기록해 주세요'); return; }
+    /* 기간 설정(기본 5일)과 상관없이, 시작일에서 14일 안쪽인 가장 최근 기록에 종료일을 잡는다 */
+    const hit = ps.filter(p => p.start <= k && HL.diffDays(p.start, k) <= 14).slice(-1)[0];
+    if (!hit) {
+      const last = ps.filter(p => p.start <= k).slice(-1)[0];
+      if (last) HL.toast(HL.md(last.start) + ' 시작 기록은 14일이 지나 종료일을 잡을 수 없어요 · 그날 생리 시작을 다시 눌러 주세요');
+      else HL.toast('생리 시작일을 먼저 기록해 주세요');
+      return;
+    }
     if (k < hit.start) { HL.toast('시작일보다 앞선 날짜예요'); return; }
     if (hit.end === k) {
       hit.end = null;
