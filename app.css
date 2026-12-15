@@ -618,6 +618,12 @@ a { color: inherit; }
 .fcol textarea { resize: none; font-size: 13px; line-height: 1.5; }
 .fcol input:focus, .fcol textarea:focus { border-color: rgba(32, 30, 38, .26); background: #fff; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* v15 — 잠든·일어난 시간 자동 계산 안내 */
+.sleep-calc {
+  margin-top: 7px; padding: 6px 9px; border-radius: 9px;
+  background: rgba(79, 93, 133, .08); color: #4F5D85;
+  font-size: 10px; font-weight: 800; letter-spacing: -.01em; font-variant-numeric: tabular-nums;
+}
 .cat-pick { display: flex; flex-wrap: wrap; gap: 5px; }
 .cpick {
   display: inline-flex; align-items: center; gap: 4px;
@@ -1000,6 +1006,7 @@ a { color: inherit; }
 .chip b { font-size: 12px; font-weight: 800; color: var(--d); letter-spacing: -.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 168px; }
 .chip .md { display: inline-flex; align-items: center; min-width: 0; margin-left: 5px; }
 .chip .cd { font-size: 10px; font-weight: 600; color: var(--d); opacity: .64; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 104px; }
+.chip .cd.srange { max-width: 122px; font-variant-numeric: tabular-nums; opacity: .8; }
 .chip .dot { color: var(--d); opacity: .32; font-size: 10px; font-weight: 800; margin: 0 3px; flex: 0 0 auto; }
 .chip .src {
   font-style: normal; font-size: 7.5px; font-weight: 800; color: var(--d); background: rgba(255, 255, 255, .8);
@@ -1166,6 +1173,12 @@ a { color: inherit; }
 .sd-input::placeholder { color: var(--ink-4); font-weight: 600; }
 .sug { margin-top: 6px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .srow { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line-soft); }
+/* v15 — 수면 기록 줄: 날짜 아래에 잠든 → 일어난 시각 */
+.srow .dl-when { flex-direction: column; align-items: flex-start; gap: 1px; white-space: nowrap; min-width: 62px; }
+.srow .dl-when span { font-weight: 700; color: var(--ink-3); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.srow .dl-what { flex: 1 1 auto; min-width: 0; }
+.wdelta.times .wd { background: rgba(79, 93, 133, .08); color: #3E4869; }
+.wdelta.times .wd b { color: #3E4869; }
 .srow:last-child { border-bottom: 0; }
 .srow:active { background: #F2FBF7; }
 .srow .nm2 { display: block; font-size: 11px; font-weight: 800; letter-spacing: -.03em; }

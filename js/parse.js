@@ -79,6 +79,82 @@
     return { hours, mins: mi, wakes, quality, detail: h + '시간' + (mi ? ' ' + mi + '분' : '') };
   }
 
+  /* ---------------- 잠든 · 일어난 시각 (v15) ---------------- */
+  /* 문장 안의 시각을 순서대로 뽑는다 — '밤 12시', '11시 반', '23:30', '7시 30분' */
+  function timeTokens(text) {
+    const out = [];
+    let m;
+    const re1 = /(\d{1,2})\s*:\s*(\d{2})(?!\d)/g;
+    while ((m = re1.exec(text))) {
+      out.push({ start: m.index, end: m.index + m[0].length, h: +m[1], mi: +m[2], ap: '', raw: m[0] });
+    }
+    const re2 = /(오전|오후|아침|점심|저녁|밤|새벽|낮)?\s*(\d{1,2})\s*시(?!간)(?:\s*(반|\d{1,2}\s*분))?/g;
+    while ((m = re2.exec(text))) {
+      const s = m.index, e = m.index + m[0].length;
+      if (out.some(t => s < t.end && t.start < e)) continue;
+      const mi = m[3] === '반' ? 30 : m[3] ? (parseInt(m[3], 10) || 0) : 0;
+      out.push({ start: s, end: e, h: +m[2], mi: mi, ap: m[1] || '', raw: m[0].trim() });
+    }
+    return out.sort((a, b) => a.start - b.start);
+  }
+
+  const SLEEP_START_W = /(자서|자고|잤|잠들|취침|자는|잠자리|눕|잘\s*때)/;
+  const SLEEP_END_W = /(일어났|일어나|일어|기상|깨어|깨서|깼)/;
+  const SLEEP_HINT = /(수면|숙면|잠|잤|자서|자고|자는|취침|기상|일어|깨)/;
+
+  /* "11시 반에 자서 6시 반에 일어났어" · "밤 12시 취침 7시 기상" · "23:30~06:30 수면" */
+  function sleepWindow(text) {
+    if (!SLEEP_HINT.test(text)) return null;
+    const toks = timeTokens(text);
+    if (toks.length < 2) return null;
+    let s = null, e = null;
+    toks.forEach((t, i) => {
+      const tail = text.slice(t.end, i + 1 < toks.length ? toks[i + 1].start : Math.min(text.length, t.end + 12));
+      const head = text.slice(Math.max(0, t.start - 7), t.start);
+      if (!s && (SLEEP_START_W.test(tail) || SLEEP_START_W.test(head))) s = t;
+      else if (!e && (SLEEP_END_W.test(tail) || SLEEP_END_W.test(head))) e = t;
+    });
+    /* "23:30~06:30 수면"처럼 말이 없으면 앞이 잠든 시각, 뒤가 일어난 시각 */
+    if (!s || !e || s === e) {
+      s = s || toks[0];
+      e = (e && e !== s) ? e : toks.filter(t => t !== s)[0];
+    }
+    if (!s || !e) return null;
+
+    const hourOf = (t, role) => {
+      let h = t.h;
+      if (/밤/.test(t.ap) && h === 12) h = 0;
+      else if (/오후|저녁|밤/.test(t.ap) && h < 12) h += 12;
+      else if (/오전|새벽|아침/.test(t.ap) && h === 12) h = 0;
+      else if (!t.ap && role === 'start') {
+        if (h === 12) h = 0;
+        else if (h >= 6 && h <= 11) h += 12;   /* '11시에 자서' → 23시 */
+      }
+      return HL.clamp(h, 0, 23);
+    };
+    const sMin = hourOf(s, 'start') * 60 + Math.min(59, s.mi);
+    const eMin = hourOf(e, 'end') * 60 + Math.min(59, e.mi);
+    let d = eMin - sMin;
+    const cross = d <= 0;
+    if (cross) d += 24 * 60;
+    if (d < 10 || d > 20 * 60) return null;
+    const hh = Math.floor(d / 60), mm = d % 60;
+    return {
+      start: HL.pad(Math.floor(sMin / 60) % 24) + ':' + HL.pad(sMin % 60),
+      end: HL.pad(Math.floor(eMin / 60) % 24) + ':' + HL.pad(eMin % 60),
+      mins: mm, hours: Math.round((d / 60) * 100) / 100, cross: cross,
+      detail: hh + '시간' + (mm ? ' ' + mm + '분' : '')
+    };
+  }
+
+  function wakeMeta(text) {
+    const w = text.match(/(\d{1,2})\s*번\s*(?:깼|깸|깨|깨서|깨어)/);
+    let quality = '';
+    if (/(푹 잤|푹잤|깊이 잤|잘 잤|개운|숙면)/.test(text)) quality = '좋음';
+    else if (/(설쳤|설침|설쳐|뒤척|자주 깨|자꾸 깨|뒤척임)/.test(text)) quality = '설침';
+    return { wakes: w ? +w[1] : null, quality: quality };
+  }
+
   /* 체중 · 인바디 수치 */
   function weightIn(text) {
     if (!/(체중|몸무게|인바디|체지방|골격근|내장지방)/.test(text)) return null;
@@ -213,18 +289,28 @@
       rest = weightRest;
     }
 
-    /* --- 수면 시간 --- */
+    /* --- 수면: 잠든·일어난 시각 → 총 수면 시간 자동 계산 (v15) --- */
+    const sw = sleepWindow(rest);
     const sl = sleepIn(rest);
-    if (sl) {
+    if (sw || sl) {
+      const meta = wakeMeta(rest);
       const explicit = /(\d{1,2})\s*시(?!간)/.test(raw) || /\d{1,2}:\d{2}/.test(raw);
       res.items.push({
-        cat: 'sleep', name: '수면', tags: ['수면'], detail: sl.detail, hours: sl.hours,
-        wakes: sl.wakes != null ? sl.wakes : null, quality: sl.quality || '',
-        time: explicit ? parseTime(raw) : '07:30'
+        cat: 'sleep', name: '수면', tags: ['수면'],
+        detail: sw ? sw.detail : sl.detail, hours: sw ? sw.hours : sl.hours,
+        wakes: meta.wakes, quality: meta.quality,
+        sleepStart: sw ? sw.start : null, sleepEnd: sw ? sw.end : null,
+        time: sw ? sw.end : (explicit ? parseTime(raw) : '07:30')
       });
-      rest = rest.replace(/(수면|숙면|잠|잤|자고)[^\d]{0,8}\d{1,2}\s*시간(?:\s*\d{1,2}\s*분)?/g, ' ');
-      rest = rest.replace(/\d{1,2}\s*시간(?:\s*\d{1,2}\s*분)?\s*(?:반)?\s*(?:잤|잠들|자고|수면)/g, ' ');
-      rest = rest.replace(/(어젯?밤|어제|오늘|아침에?)\s*(에)?\s*(잤|잠|잤어)/g, ' ');
+      if (sw) {
+        /* 시각과 '자고·일어났' 말을 걷어 내 다른 항목으로 또 잡히지 않게 */
+        rest = rest.replace(/(\d{1,2})\s*(?:시|:)\s*(?:반|\d{1,2}\s*분|\d{2})?/g, ' ')
+          .replace(/(수면|숙면|취침|기상|일어났\S*|일어나\S*|깨어|깼|자서|자고|자는|잠들\S*)/g, ' ');
+      } else {
+        rest = rest.replace(/(수면|숙면|잠|잤|자고)[^\d]{0,8}\d{1,2}\s*시간(?:\s*\d{1,2}\s*분)?/g, ' ');
+        rest = rest.replace(/\d{1,2}\s*시간(?:\s*\d{1,2}\s*분)?\s*(?:반)?\s*(?:잤|잠들|자고|수면)/g, ' ');
+        rest = rest.replace(/(어젯?밤|어제|오늘|아침에?)\s*(에)?\s*(잤|잠|잤어)/g, ' ');
+      }
       rest = rest.replace(/\d{1,2}\s*번\s*(?:깼|깸|깨|깨서|깨어)/g, ' ');
     }
 
@@ -263,6 +349,7 @@
       hits.forEach((h, hi) => {
         const win = ctxOf(t, hits, hi);
         const hit = h.d;
+        if (hit.cat === 'sleep' && (sw || sl)) return;   /* 이미 시각/시간으로 잡은 수면 */
         let detail = '';
         const mins = win.match(/(\d{1,3})\s*분/);
         const hrs = win.match(/(\d{1,2})\s*시간/);
@@ -304,6 +391,7 @@
       if (same) {
         if (!same.detail && it.detail) same.detail = it.detail;
         if (!same.time && it.time) same.time = it.time;
+        if (!same.sleepStart && it.sleepStart) { same.sleepStart = it.sleepStart; same.sleepEnd = it.sleepEnd; }
         if (it.intensity === '심함') same.intensity = '심함';
         else if (it.intensity && !same.intensity) same.intensity = it.intensity;
       } else merged.push(it);

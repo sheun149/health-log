@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="./app.css?v=14" />
+<link rel="stylesheet" href="./app.css?v=15" />
 </head>
 <body>
 <div class="app" id="app">
@@ -258,7 +258,12 @@
       <input id="fPhoto" type="file" accept="image/*" hidden />
     </div>
     <div class="field" id="sleepFields" hidden>
-      <label class="flabel">수면 시간 <em class="flabel-em">예: 6시간 30분</em></label>
+      <div class="row2">
+        <label class="fcol"><span>잠든 시간</span><input id="fSleepStart" type="time" /></label>
+        <label class="fcol"><span>일어난 시간</span><input id="fSleepEnd" type="time" /></label>
+      </div>
+      <div class="sleep-calc" id="sleepCalc" hidden></div>
+      <label class="flabel" style="margin-top:10px">수면 시간 <em class="flabel-em">시각을 넣으면 자동으로 계산돼요</em></label>
       <div class="row3">
         <label class="fcol"><span>시간</span><input id="fHours" type="number" inputmode="decimal" step="1" min="0" max="20" placeholder="6" /></label>
         <label class="fcol"><span>분</span><input id="fMins" type="number" inputmode="numeric" step="5" min="0" max="55" placeholder="30" /></label>
@@ -525,16 +530,16 @@
 <div class="toast" id="toast" hidden></div>
 
 <noscript><p style="padding:24px;text-align:center;font-size:13px">이 앱은 자바스크립트가 필요해요.</p></noscript>
-<script src="./js/core.js?v=14"></script>
-<script src="./js/db.js?v=14"></script>
-<script src="./js/parse.js?v=14"></script>
-<script src="./js/calendar.js?v=14"></script>
-<script src="./js/patterns.js?v=14"></script>
-<script src="./js/issues.js?v=14"></script>
-<script src="./js/sheets.js?v=14"></script>
-<script src="./js/checkup.js?v=14"></script>
-<script src="./js/supp.js?v=14"></script>
-<script src="./js/wh.js?v=14"></script>
-<script src="./js/main.js?v=14"></script>
+<script src="./js/core.js?v=15"></script>
+<script src="./js/db.js?v=15"></script>
+<script src="./js/parse.js?v=15"></script>
+<script src="./js/calendar.js?v=15"></script>
+<script src="./js/patterns.js?v=15"></script>
+<script src="./js/issues.js?v=15"></script>
+<script src="./js/sheets.js?v=15"></script>
+<script src="./js/checkup.js?v=15"></script>
+<script src="./js/supp.js?v=15"></script>
+<script src="./js/wh.js?v=15"></script>
+<script src="./js/main.js?v=15"></script>
 </body>
 </html>

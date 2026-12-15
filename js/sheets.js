@@ -104,7 +104,26 @@
     document.querySelectorAll('#fIntensity button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.intensity || '보통')));
     document.querySelectorAll('#fFood button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.food || '야식')));
     document.querySelectorAll('#fQuality button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.quality || '보통')));
+    sleepCalc();
     photoPreview();
+  }
+
+  /* v15 — 잠든·일어난 시간을 넣으면 수면 시간(시간·분)을 자동으로 채운다 */
+  function sleepCalc() {
+    const box = $('#sleepCalc');
+    if (!box) return;
+    if (!draft || draft.cat !== 'sleep') { box.hidden = true; box.textContent = ''; return; }
+    const s = $('#fSleepStart').value, e = $('#fSleepEnd').value;
+    const span = HL.sleepDuration(s, e);
+    if (!span) {
+      box.hidden = true; box.textContent = '';
+      if (s && e) { box.hidden = false; box.textContent = '잠든·일어난 시간을 확인해 주세요'; }
+      return;
+    }
+    $('#fHours').value = Math.floor(span.mins / 60);
+    $('#fMins').value = span.mins % 60;
+    box.hidden = false;
+    box.textContent = (span.cross ? '자정을 넘겨 ' : '') + HL.fmtHours(span.hours) + '으로 계산했어요';
   }
 
   HL.openEntry = function (opt) {
@@ -124,6 +143,8 @@
         visceral: e.visceral != null ? e.visceral : '',
         hours: e.cat === 'sleep' && h != null ? Math.floor(h) : '',
         mins: e.cat === 'sleep' && h != null ? Math.round((h - Math.floor(h)) * 60) : '',
+        sleepStart: e.cat === 'sleep' ? (e.sleepStart || '') : '',
+        sleepEnd: e.cat === 'sleep' ? (e.sleepEnd || '') : '',
         wakes: e.wakes != null ? e.wakes : '', quality: e.quality || '보통',
         photo: e.photo ? Object.assign({}, e.photo) : null, photoDirty: false,
         ref: e.ref || null, src: e.src || '', part: e.part || ''
@@ -135,7 +156,7 @@
         id: null, cat: opt.cat || 'symptom', date: opt.date || HL.state.selected || HL.today(), time: opt.time || HL.nowTime(),
         name: '', intensity: '보통', food: '야식', sys: '', dia: '', pulse: '', rx: '', cost: '', next: '', memo: '', detail: '', tags: [],
         weight: '', muscle: '', fatPct: '', fatMass: '', visceral: '',
-        hours: '', mins: '', wakes: '', quality: '보통', photo: null, photoDirty: false
+        hours: '', mins: '', sleepStart: '', sleepEnd: '', wakes: '', quality: '보통', photo: null, photoDirty: false
       };
       $('#entryTitle').textContent = '기록 추가';
       $('#entryDel').hidden = true;
@@ -150,6 +171,7 @@
     $('#fFatPct').value = draft.fatPct; $('#fFatMass').value = draft.fatMass;
     $('#fVisceral').value = draft.visceral;
     $('#fHours').value = draft.hours; $('#fMins').value = draft.mins; $('#fWakes').value = draft.wakes;
+    $('#fSleepStart').value = draft.sleepStart || ''; $('#fSleepEnd').value = draft.sleepEnd || '';
     paintEntryForm();
     HL.openSheet('entrySheet');
     $('#entrySheet').scrollTop = 0;
@@ -181,8 +203,12 @@
       if (!(w >= 25 && w <= 220)) { HL.toast('체중을 확인해 주세요 (예: 52.4kg)'); $('#fWeight').focus(); return; }
     }
     if (cat === 'sleep') {
+      const span = HL.sleepDuration($('#fSleepStart').value, $('#fSleepEnd').value);
       const hh = parseFloat($('#fHours').value), mm = parseFloat($('#fMins').value) || 0;
-      if (!(hh >= 0 && hh <= 20) || (isNaN(hh) && !mm)) { HL.toast('수면 시간을 적어 주세요 (예: 6시간 30분)'); $('#fHours').focus(); return; }
+      if ($('#fSleepStart').value && $('#fSleepEnd').value && !span) {
+        HL.toast('잠든·일어난 시간을 확인해 주세요'); $('#fSleepStart').focus(); return;
+      }
+      if (!span && !((hh >= 0 && hh <= 20) || mm > 0)) { HL.toast('수면 시간을 적어 주세요 (잠든·일어난 시간을 넣으면 자동으로 계산돼요)'); $('#fHours').focus(); return; }
     }
     const C = HL.CAT[cat];
     const e = {
@@ -210,10 +236,15 @@
       if (draft.photo && draft.photo.id) e.photo = { id: draft.photo.id, name: draft.photo.name || '', type: draft.photo.type || '', size: draft.photo.size || 0 };
     }
     if (cat === 'sleep') {
-      const hh = parseFloat($('#fHours').value) || 0, mm = parseFloat($('#fMins').value) || 0;
+      const ss = $('#fSleepStart').value || '', se = $('#fSleepEnd').value || '';
+      const span = HL.sleepDuration(ss, se);
+      const hh = span ? Math.floor(span.mins / 60) : (parseFloat($('#fHours').value) || 0);
+      const mm = span ? span.mins % 60 : (parseFloat($('#fMins').value) || 0);
       e.tags = ['수면'];
       e.hours = Math.round((hh + mm / 60) * 100) / 100;
       e.detail = HL.fmtHours(e.hours);
+      if (span) { e.sleepStart = span.start; e.sleepEnd = span.end; }
+      else if (ss && se) { e.sleepStart = ss; e.sleepEnd = se; }
       e.wakes = $('#fWakes').value === '' ? null : +$('#fWakes').value;
       e.quality = (document.querySelector('#fQuality .is-on') || {}).getAttribute ? document.querySelector('#fQuality .is-on').getAttribute('data-v') : '보통';
     }
@@ -297,6 +328,8 @@
         e.detail = it.hours != null ? HL.fmtHours(it.hours) : (it.detail || '');
         e.wakes = it.wakes != null ? it.wakes : null;
         e.quality = it.quality || '';
+        if (it.sleepStart) e.sleepStart = it.sleepStart;
+        if (it.sleepEnd) e.sleepEnd = it.sleepEnd;
       }
       HL.state.entries.push(e); added.push(e);
     });
@@ -989,6 +1022,13 @@
       document.querySelectorAll('#fQuality button').forEach(x => x.classList.remove('is-on'));
       b.classList.add('is-on');
     }));
+    /* v15 — 잠든·일어난 시간을 넣으면 수면 시간 자동 계산 */
+    ['#fSleepStart', '#fSleepEnd'].forEach(sel => {
+      const el = $(sel);
+      if (!el) return;
+      el.addEventListener('input', sleepCalc);
+      el.addEventListener('change', sleepCalc);
+    });
 
     /* 인바디 결과지 사진 (IndexedDB) */
     const photoInput = $('#fPhoto');

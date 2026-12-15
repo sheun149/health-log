@@ -30,7 +30,7 @@
   }
   HL.symptomList = symptomList;
 
-  const PRIO_SYM = ['유독 피로', '졸림', '콧물', '눈 가려움', '불면', '어깨 담'];
+  const PRIO_SYM = ['유독 피로', '졸림', '콧물', '코막힘', '눈 가려움', '불면', '어깨 담'];
 
   /* ---------------- 생리 창 ---------------- */
   function periodWindow() {
@@ -553,6 +553,16 @@
       '</svg></div>';
   }
 
+  /* 시각 기록이 있는 날들의 평균 시각 (잠든 시각은 자정을 넘긴 것으로 보고 더한다) */
+  function avgClock(list, key, isBed) {
+    const mins = list.map(e => HL.timeToMin(e[key])).filter(m => m != null)
+      .map(m => (isBed && m < 12 * 60) ? m + 1440 : m);
+    if (!mins.length) return null;
+    const avg = Math.round(mins.reduce((a, b) => a + b, 0) / mins.length) % 1440;
+    const hh = Math.floor(avg / 60), mm = avg % 60;
+    return HL.fmtTime((hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm);
+  }
+
   function sleepDetail() {
     const C = HL.CAT.sleep;
     const all = entries().filter(e => e.cat === 'sleep').sort((a, b) => (a.date + (a.time || '')) < (b.date + (b.time || '')) ? -1 : 1);
@@ -583,12 +593,17 @@
       if (e.quality) bits.push(e.quality);
       if (e.memo) bits.push(e.memo);
       const short = h != null && h < HL.SLEEP_SHORT_H;
+      const range = HL.sleepRange(e);
       return '<div class="dlrow srow" data-entry-id="' + e.id + '">' +
-        '<div class="dl-when"><b>' + HL.md(e.date) + '</b> ' + esc(e.time || '') + '</div>' +
+        '<div class="dl-when"><b>' + HL.md(e.date) + '</b><span>' + esc(range || e.time || '') + '</span></div>' +
         '<div class="dl-what"><div class="nm">' + esc(HL.fmtHours(h)) + '</div>' +
         '<div class="mt">' + (bits.length ? bits.map(esc).join(' · ') : '수면 기록') + '</div></div>' +
         '<div class="dl-val"' + (short ? ' style="color:#B08A3E"' : '') + '>' + (h != null ? HL.fmtHoursShort(h) : '·') + '</div></div>';
     }).join('');
+
+    const timed = all.filter(e => e.sleepStart && e.sleepEnd);
+    const avgStart = avgClock(timed, 'sleepStart', true);
+    const avgEnd = avgClock(timed, 'sleepEnd', false);
 
     return head +
       '<h2>수면 <span class="unit">' + all.length + '일 기록</span></h2>' +
@@ -599,6 +614,9 @@
       '<div class="stat"><b>' + (minE ? HL.fmtHoursShort(HL.sleepHours(minE)) : '-') + '</b><span>최단 ' + (minE ? HL.md(minE.date) : '') + '</span></div>' +
       '<div class="stat"><b>' + (maxE ? HL.fmtHoursShort(HL.sleepHours(maxE)) : '-') + '</b><span>최장 ' + (maxE ? HL.md(maxE.date) : '') + '</span></div>' +
       '</div>' +
+      (timed.length ? '<div class="wdelta times" id="sleepTimes"><span class="wd"><b>잠든 시각 평균</b> ' + esc(avgStart || '-') + '</span>' +
+        '<span class="wd"><b>일어난 시각 평균</b> ' + esc(avgEnd || '-') + '</span>' +
+        '<span class="wd"><b>시각 기록</b> ' + timed.length + '일</span></div>' : '') +
       '<div class="chart-wrap"><div class="chart-head"><span>수면 시간 추이</span><span class="k"><i>점선 6시간</i></span></div>' +
       sleepChart(nights) + '</div>' +
       '<div class="wdelta">' +

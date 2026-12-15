@@ -78,7 +78,9 @@ window.HL = window.HL || {};
 
     /* 증상 · 컨디션 */
     { cat: 'symptom', words: ['눈 가려움', '눈가려움', '눈 간지', '눈이 간지', '눈 간지러', '눈시림', '눈 시림', '눈이 시', '눈 붓'], name: '눈 가려움', tags: ['눈가려움', '알레르기'] },
-    { cat: 'symptom', words: ['콧물', '코막힘', '코 막힘', '코가 막', '재채기', '코 훌쩍'], name: '콧물', tags: ['콧물', '비염'] },
+    { cat: 'symptom', words: ['코막힘', '코 막힘', '코가 막', '코막혀', '코 막혀', '코가 막혀', '코 답답'], name: '코막힘', tags: ['코막힘', '비염'] },
+    { cat: 'symptom', words: ['재채기'], name: '재채기', tags: ['재채기', '비염'] },
+    { cat: 'symptom', words: ['콧물', '코 훌쩍', '물콧물'], name: '콧물', tags: ['콧물', '비염'] },
     { cat: 'symptom', words: ['불면', '잠이 안', '잠 안', '잠을 못', '잠못', '뒤척', '자다 깨', '잠 깨', '잠깨', '자주 깨', '자꾸 깨', '자다가 깨'], name: '불면', tags: ['불면', '수면'] },
     { cat: 'symptom', words: ['어깨 담', '어깨담', '어깨 뭉', '어깨뭉', '어깨가 뭉', '어깨 결', '어깨결', '어깨가 결', '어깨 뻐근', '어깨뻐근', '어깨가 뻐근', '어깨 아프', '어깨아프', '어깨가 아프',
       '담 결', '담결', '목 담', '목담', '목 뻐근', '목뻐근', '목이 뻐근', '뒷목 뻐근', '뒷목뻐근', '뒷목',
@@ -127,7 +129,7 @@ window.HL = window.HL || {};
     { cat: 'hospital', words: ['병원', '진료', '검진'], name: '병원', tags: ['병원'] }
   ];
 
-  HL.SYMPTOM_PRESET = ['콧물', '눈 가려움', '유독 피로', '졸림', '불면', '어깨 담', '두통', '소화불편', '어지럼'];
+  HL.SYMPTOM_PRESET = ['콧물', '코막힘', '눈 가려움', '유독 피로', '졸림', '불면', '어깨 담', '두통', '소화불편', '어지럼'];
   HL.EXERCISE_PRESET = ['산전필테', '순환운동', '산책', '필라테스', '스트레칭'];
   HL.FOOD_PRESET = ['떡볶이', '곱창', '차이나', '치킨', '라면', '빵', '야식'];
   HL.CAFFEINE_PRESET = ['아메리카노', '디카페인 라떼', '녹차'];
@@ -276,6 +278,39 @@ window.HL = window.HL || {};
   HL.fmtHoursShort = function (h) {
     if (h == null || !isFinite(h)) return '-';
     return (Math.round(h * 10) / 10) + 'h';
+  };
+
+  /* ---------------- 잠든 · 일어난 시각 (v15) ---------------- */
+  HL.timeToMin = function (t) {
+    const p = String(t || '').split(':');
+    const h = +p[0], m = +p[1];
+    if (!isFinite(h) || !isFinite(m)) return null;
+    return h * 60 + m;
+  };
+  HL.fmtTime = function (t) {
+    const m = HL.timeToMin(t);
+    if (m == null) return '';
+    return pad(Math.floor(m / 60) % 24) + ':' + pad(m % 60);
+  };
+  /* 잠든 시각 → 일어난 시각으로 총 수면 시간을 계산한다 (자정 넘김 포함, 23:30 → 06:30 = 7시간) */
+  HL.sleepDuration = function (start, end) {
+    const a = HL.timeToMin(start), b = HL.timeToMin(end);
+    if (a == null || b == null || a === b) return null;
+    let d = b - a;
+    const cross = d <= 0;
+    if (cross) d += 24 * 60;
+    if (d < 10 || d > 20 * 60) return null;     /* 잘못 잡은 시각 */
+    return {
+      mins: d, hours: Math.round((d / 60) * 100) / 100, cross: cross,
+      start: HL.fmtTime(start), end: HL.fmtTime(end)
+    };
+  };
+  /* '23:30 → 06:30' (한쪽만 있으면 '') */
+  HL.sleepRange = function (e) {
+    if (!e || !e.sleepStart || !e.sleepEnd) return '';
+    const s = HL.fmtTime(e.sleepStart), t = HL.fmtTime(e.sleepEnd);
+    if (!s || !t) return '';
+    return s + ' → ' + t;
   };
   /* date 하루의 수면 기록 (없으면 전날 새벽 기록까지) */
   HL.sleepEntry = function (date) {

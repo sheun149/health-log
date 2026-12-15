@@ -338,8 +338,7 @@
       const q = [e.quality, e.wakes != null ? '깬 ' + e.wakes + '번' : ''].filter(Boolean).join(' ');
       if (q) bits.push(q);
       if (e.memo) bits.push(e.memo);
-    } else if (e.cat === 'exercise') {
-      main = shortText(e.part || e.name, 14);
+    } else if (e.cat === 'exercise') {      main = shortText(e.part || e.name, 14);
       if (e.intensity) bits.push(e.intensity);
       if (e.memo) bits.push(e.memo);
     } else if (e.cat === 'hospital') {
@@ -353,7 +352,7 @@
       if (e.detail) bits.push(e.detail);
       if (e.memo) bits.push(e.memo);
     }
-    return { main: main || HL.entryLabel(e), bits: bits };
+    return { main: main || HL.entryLabel(e), bits: bits, range: e.cat === 'sleep' && HL.sleepRange ? HL.sleepRange(e) : '' };
   }
 
   function chipHtml(e) {
@@ -363,8 +362,9 @@
     const src = e.src === 'workout-hub' ? '<em class="src">운동허브</em>' : '';
     const pin = e.photo ? '<span class="cpin" aria-label="사진 첨부됨"></span>' : '';
     let md = '';
+    if (p.range) md += '<span class="cd srange">' + esc(p.range) + '</span>';
     p.bits.slice(0, 2).forEach((b, i) => {
-      md += (i ? '<span class="dot">·</span>' : '') + '<span class="cd">' + esc(shortText(b, 12)) + '</span>';
+      md += ((i || p.range) ? '<span class="dot">·</span>' : '') + '<span class="cd">' + esc(shortText(b, 12)) + '</span>';
     });
     return '<span class="chip' + nw + '" role="button" tabindex="0" data-id="' + e.id + '" title="' + esc(e.name || '') + '" style="--t:' + C.tint + ';--d:' + C.deep + '">' +
       '<span class="ct">' + esc(e.time || '') + '</span><b>' + esc(p.main) + '</b>' + pin +
