@@ -17,11 +17,11 @@
     { item: '오메가3', k: ['얼라이브', '크릴'],
       name: '얼라이브 크릴 오메가3', amount: 'EPA+DHA 500mg', form: '인지질(크릴)', dose: '2캡슐 · 저녁 식후' },
     { item: '유산균', k: ['락토핏', '종근당', '프로바이오', '유산균', '비오비타'],
-      name: '락토핏 골드', amount: '100억 CFU / 1포', form: '분말 포', dose: '1포 · 아침 공복' },
+      name: '락토핏 골드', amount: '100억 CFU', form: '분말 포', dose: '1포 · 아침 공복' },
     { item: '유산균', k: ['락토핏 생유산균', '코어'],
-      name: '락토핏 생유산균 코어', amount: '10억 CFU / 1포', form: '분말 포', dose: '1포 · 아침 공복' },
+      name: '락토핏 생유산균 코어', amount: '10억 CFU', form: '분말 포', dose: '1포 · 아침 공복' },
     { item: '유산균', k: ['비오비타', '일동'],
-      name: '비오비타 배배 유산균', amount: '100억 CFU / 1포', form: '분말 포', dose: '1포 · 아침 공복' },
+      name: '비오비타 배배 유산균', amount: '100억 CFU', form: '분말 포', dose: '1포 · 아침 공복' },
     { item: '비타민D', k: ['나우푸드', 'D3', '비타민D', '디', '2000', '4000'],
       name: '나우푸드 D3 2,000IU', amount: '비타민D 2,000IU', form: '소프트젤', dose: '1정 · 점심 식후' },
     { item: '비타민D', k: ['비타민D', 'D3 4000', '고용량'],
@@ -230,7 +230,7 @@
     if (!deltas.length) deltas.push('<span class="dl" style="color:#8A6AB0;background:#F6F1FC;border-color:rgba(138,106,176,.25)">스펙 바뀜</span>');
     return '<button class="cmpcard" type="button" data-supp-cmp="' + esc(c.item) + '">' +
       '<span class="cmphead"><span class="t">' + esc(c.item) + '</span>' +
-      '<span class="sub">' + esc(fromLabel(c.prev)) + ' → ' + esc(ym(c.cur.from)) + ' ~</span>' +
+      '<span class="sub">' + esc(fromLabel(c.prev)) + ' → ' + esc(ym(c.cur.from)) + '~</span>' +
       '<span class="go">자세히' + CHEV_SVG + '</span></span>' +
       '<span class="cmp2">' +
       '<span class="cmpcol"><span class="lbl">이전 제품</span><span class="nm">' + esc(c.prev.name) + '</span>' +
