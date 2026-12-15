@@ -36,9 +36,10 @@
     document.body.style.overflow = 'hidden';
   };
   HL.closeSheets = function () {
-    ['entrySheet', 'doctorSheet', 'settingsSheet', 'ckSheet', 'ckJsonSheet'].forEach(id => { const el = $('#' + id); if (el) el.hidden = true; });
+    ['entrySheet', 'doctorSheet', 'settingsSheet', 'ckSheet', 'ckJsonSheet', 'suppSheet'].forEach(id => { const el = $('#' + id); if (el) el.hidden = true; });
     $('#backdrop').hidden = true;
-    document.body.style.overflow = '';
+    const pageOpen = $('#pageSupp') && !$('#pageSupp').hidden;
+    document.body.style.overflow = pageOpen ? 'hidden' : '';
   };
 
   /* ---------------- 직접 입력 ---------------- */
@@ -124,7 +125,8 @@
         hours: e.cat === 'sleep' && h != null ? Math.floor(h) : '',
         mins: e.cat === 'sleep' && h != null ? Math.round((h - Math.floor(h)) * 60) : '',
         wakes: e.wakes != null ? e.wakes : '', quality: e.quality || '보통',
-        photo: e.photo ? Object.assign({}, e.photo) : null, photoDirty: false
+        photo: e.photo ? Object.assign({}, e.photo) : null, photoDirty: false,
+        ref: e.ref || null, src: e.src || '', part: e.part || ''
       };
       $('#entryTitle').textContent = '기록 수정';
       $('#entryDel').hidden = false;
@@ -216,6 +218,9 @@
       e.quality = (document.querySelector('#fQuality .is-on') || {}).getAttribute ? document.querySelector('#fQuality .is-on').getAttribute('data-v') : '보통';
     }
     let oldPhotoId = null;
+    if (draft.ref) e.ref = draft.ref;
+    if (draft.src) e.src = draft.src;
+    if (draft.part) e.part = draft.part;
     if (draft.id) {
       const i = HL.state.entries.findIndex(x => x.id === draft.id);
       if (i !== -1) {
@@ -590,7 +595,8 @@
       '<button class="btn dark" id="setNameSave" type="button">저장</button></div>' +
       '<p class="set-note">홈 화면과 이 화면 상단에 보이는 이름이에요.</p></div>' +
 
-      '<div class="set-sec" id="suppEditor"><h3>내 영양제 세트 <span class="n">' + suppDraft.length + '종</span></h3>' +
+      '<div class="set-sec" id="suppEditor"><h3>내 영양제 세트 <span class="n">' + suppDraft.length + '종</span>' +
+      '<button class="btn sm" type="button" data-open-suppspec style="margin-left:auto">제품 스펙 · 비교 ›</button></h3>' +
       '<div class="chip-edit">' + (suppDraft.length ? suppDraft.map(n =>
         '<span class="ce">' + esc(n) + '<button type="button" data-supp-del="' + esc(n) + '" aria-label="빼기">✕</button></span>').join('')
         : '<span class="set-note" style="margin:0">아직 등록된 영양제가 없어요.</span>') + '</div>' +
@@ -609,6 +615,24 @@
         '<div class="cycle-item"><span>' + HL.md(p.start) + ' ~ ' + (p.end ? HL.md(p.end) + ' (' + (HL.diffDays(p.start, p.end) + 1) + '일)' : '진행 중') + '</span>' +
         '<button type="button" data-del-period="' + p.start + '">지우기</button></div>').join('') + '</div>' : '') +
       '<p class="set-note">달력에서 날짜를 눌러 <b>생리 시작 / 생리 끝</b>으로도 기록할 수 있어요. 다음 예정일은 마지막 시작일 + 주기로 계산해요.</p></div>' +
+
+      '<div class="set-sec" id="whEditor"><h3>운동 허브 연동 <span class="n">' + (HL.whReady() ? '연결됨' : '연결 안 됨') + '</span></h3>' +
+      '<p class="set-note" style="margin:0 0 8px">운동 허브와 <b>같은 Supabase 방</b>을 쓰면 그날 운동한 기록이 이 앱에 자동으로 들어와요. (홈 화면에 두 앱을 따로 추가해도 연결돼요)</p>' +
+      '<label class="fcol" style="margin-top:8px"><span>Project URL</span><input id="whUrl" type="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://xxxx.supabase.co" value="' + esc(HL.whCfg().url) + '" /></label>' +
+      '<label class="fcol" style="margin-top:8px"><span>anon key</span><input id="whKey" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="eyJhbGciOi…" value="' + esc(HL.whCfg().key) + '" /></label>' +
+      '<label class="fcol" style="margin-top:8px"><span>방 코드 · 운동 허브와 같은 값</span><input id="whRoom" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="예: suhyeon-workout" value="' + esc(HL.whCfg().room) + '" /></label>' +
+      '<div class="btn-row" style="margin-top:9px">' +
+      '<button class="btn dark sm" id="whSave" type="button">연결</button>' +
+      '<button class="btn sm" id="whNow" type="button">지금 불러오기</button>' +
+      '<button class="btn sm warn" id="whOffBtn" type="button">해제</button>' +
+      '</div>' +
+      '<div class="btn-row" style="margin-top:6px">' +
+      '<button class="btn sm soft" id="whDetectBtn" type="button" style="flex:1">이 기기의 운동 허브 설정 그대로 가져오기</button>' +
+      '<button class="btn sm" id="whShareBtn" type="button">공유 링크</button>' +
+      '</div>' +
+      '<p class="set-note" id="whMsg">' + esc(HL.whStatusText ? HL.whStatusText() : '') + '</p>' +
+      '<p class="set-note">운동 허브 앱 → <b>⚙ 설정</b>의 <b>동기화(Supabase)</b>에 있는 Project URL · anon key · 방 코드를 그대로 넣으면 돼요. 운동 허브 쪽에 방을 먼저 만들어 둬야 해요.</p>' +
+      '<p class="set-note">운동 허브 기록은 <b>이 앱에서만</b> 지울 수 있고 되돌릴 수도 있어요. 운동 허브 쪽 기록은 그대로 남습니다. anon key는 가족만 쓰는 방 코드와 함께 두세요.</p></div>' +
 
       '<div class="set-sec"><h3>데이터 백업</h3>' +
       '<div class="data-grid">' +
@@ -724,6 +748,64 @@
         label: '되돌리기', fn: () => { restore(before); renderSettings(); HL.toast('되돌렸어요'); }
       });
     });
+
+    /* 운동 허브 연동 */
+    const whMsg = t => { const el = $('#whMsg'); if (el) el.textContent = t; };
+    const whRead = () => ({
+      url: $('#whUrl').value, key: $('#whKey').value, room: $('#whRoom').value
+    });
+    HL.$$('#setBody [data-open-suppspec]').forEach(b => b.addEventListener('click', () => {
+      HL.closeSheets(); HL.openSuppPage();
+    }));
+    $('#whSave').addEventListener('click', () => {
+      const o = whRead();
+      if (!o.url.trim() || !o.key.trim() || !o.room.trim()) { whMsg('Project URL · anon key · 방 코드를 모두 넣어 주세요'); return; }
+      HL.whSet(o);
+      whMsg('연결하는 중…');
+      HL.whPull().then(r => {
+        whMsg(HL.whStatusText() + (r.added ? ' · ' + r.added + '개 가져옴' : '') + (r.error ? ' (불러오기 실패: ' + r.error + ')' : ''));
+        HL.renderAll();
+        HL.toast(r.added ? '운동 허브에서 운동 ' + r.added + '개를 가져왔어요' : (r.error ? '연결했지만 불러오지 못했어요 · 방 코드·키를 확인해 주세요' : '연결됐어요 · 새 운동이 들어오면 자동으로 보여요'));
+      });
+    });
+    $('#whNow').addEventListener('click', () => {
+      if (!HL.whReady()) { whMsg('먼저 Project URL · anon key · 방 코드를 넣고 연결해 주세요'); return; }
+      whMsg('불러오는 중…');
+      HL.whPull().then(r => {
+        whMsg(HL.whStatusText() + (r.added ? ' · ' + r.added + '개 가져옴' : '') + (r.error ? ' (불러오기 실패: ' + r.error + ')' : ''));
+        HL.renderAll();
+        HL.toast(r.added ? '운동 ' + r.added + '개를 가져왔어요' : (r.error ? '불러오지 못했어요: ' + r.error : '새로 들어온 운동이 없어요'));
+      });
+    });
+    $('#whDetectBtn').addEventListener('click', () => {
+      const d = HL.whDetect();
+      if (!d) {
+        whMsg('이 기기(같은 주소로 열었을 때)에서는 운동 허브 설정을 찾지 못했어요. 운동 허브 → ⚙ 설정에서 방을 연결한 뒤 그 값을 그대로 넣어 주세요');
+        return;
+      }
+      if (!d.url || !d.key || !d.room) {
+        whMsg('운동 허브에는 아직 Supabase 방이 연결돼 있지 않아요. 운동 허브 설정에서 방을 먼저 만들어 주세요');
+        return;
+      }
+      $('#whUrl').value = d.url; $('#whKey').value = d.key; $('#whRoom').value = d.room;
+      HL.whSet({ url: d.url, key: d.key, room: d.room });
+      whMsg('운동 허브 설정을 그대로 가져왔어요 · 연결 중…');
+      HL.whPull().then(r => { whMsg(HL.whStatusText() + (r.added ? ' · ' + r.added + '개 가져옴' : '')); HL.renderAll(); });
+    });
+    $('#whShareBtn').addEventListener('click', () => {
+      const link = HL.whShareLink();
+      if (!link) { whMsg('먼저 연결해 주세요'); return; }
+      const done = () => whMsg('공유 링크를 복사했어요 · 다른 기기 브라우저 주소칸에 붙여 넣으면 같은 방으로 연결돼요');
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, done);
+      else done();
+    });
+    $('#whOffBtn').addEventListener('click', () => {
+      HL.whOff();
+      $('#whUrl').value = ''; $('#whKey').value = ''; $('#whRoom').value = '';
+      whMsg('연결을 해제했어요 · 이미 들어온 운동 기록은 그대로 남아요');
+      renderSettings();
+      HL.toast('운동 허브 연동을 해제했어요');
+    });
   }
 
   function exportJson() {
@@ -827,9 +909,10 @@
     $('#backdrop').addEventListener('click', HL.closeSheets);
     document.addEventListener('keydown', ev => {
       if (ev.key === 'Escape') {
-        const open = ['entrySheet', 'doctorSheet', 'settingsSheet', 'ckSheet', 'ckJsonSheet']
+        const open = ['entrySheet', 'doctorSheet', 'settingsSheet', 'ckSheet', 'ckJsonSheet', 'suppSheet']
           .some(id => { const el = $('#' + id); return el && !el.hidden; });
-        if (open) HL.closeSheets();
+        if (open) { HL.closeSheets(); return; }
+        if (HL.closeSuppPage) HL.closeSuppPage();
       }
     });
   };

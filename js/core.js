@@ -207,11 +207,13 @@ window.HL = window.HL || {};
     v: 2,
     name: HL.NAME,
     entries: [],
-    supp: { sets: [{ from: HL.addDays(HL.today(), -40), items: ['유산균', '비타민D', '오메가3', '철분'] }] },
+    supp: { sets: [{ from: HL.addDays(HL.today(), -40), items: ['유산균', '비타민D', '오메가3', '철분'] }], products: [] },
     suppLog: {},
     cycle: { len: 28, periodLen: 5, periods: [] },
     checkups: [],
     files: [],
+    wh: { url: '', key: '', room: '', lastAt: '', lastCount: 0 },
+    whHidden: [],
     seeded: false
   });
 
@@ -274,8 +276,11 @@ window.HL = window.HL || {};
         entries: Array.isArray(s.entries) ? s.entries : [],
         suppLog: s.suppLog && typeof s.suppLog === 'object' ? s.suppLog : {},
         checkups: Array.isArray(s.checkups) ? s.checkups : [],
-        files: Array.isArray(s.files) ? s.files : []
+        files: Array.isArray(s.files) ? s.files : [],
+        wh: Object.assign({ url: '', key: '', room: '', lastAt: '', lastCount: 0 }, s.wh || {}),
+        whHidden: Array.isArray(s.whHidden) ? s.whHidden : []
       });
+      if (!Array.isArray(out.supp.products)) out.supp.products = [];
       if (HL.migrate(out)) out.__migrated = true;
       return out;
     } catch (e) { return null; }
@@ -583,6 +588,11 @@ window.HL = window.HL || {};
     s.detail = null;
     s.hq = '';
     s.files = HL.state.files || [];
+    /* 운동 허브 연결·제품 스펙은 샘플과 상관없이 그대로 유지 */
+    s.wh = HL.state.wh;
+    s.whHidden = HL.state.whHidden || [];
+    s.supp = s.supp || {};
+    s.supp.products = (HL.state.supp && HL.state.supp.products) || [];
     HL.state = s;
     HL.save(true);
     if (!silent && HL.renderAll) HL.renderAll();

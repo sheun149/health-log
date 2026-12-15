@@ -141,13 +141,8 @@
       : (k === today ? '아직 기록이 없어요' : '이 날은 기록이 없어요');
     $('#dayCount').textContent = list.length + '건';
 
-    const cats = [];
-    list.forEach(e => { if (cats.indexOf(e.cat) === -1) cats.push(e.cat); });
-    cats.sort((a, b) => HL.ORDER.indexOf(a) - HL.ORDER.indexOf(b));
-    $('#dayCats').innerHTML = cats.map(c => {
-      const C = HL.CAT[c];
-      return '<span class="tl-cat" style="--t:' + C.tint + ';--d:' + C.deep + '">' + C.label + '</span>';
-    }).join('');
+    /* 카테고리는 아래 묶음 머리줄에서 보여 주므로 위 칩 줄은 비워 둔다 */
+    $('#dayCats').innerHTML = '';
 
     /* 생리 시작 / 끝 */
     const pi = HL.periodInfo(k);
@@ -171,15 +166,15 @@
     if (!items.length) {
       supp.className = 'supp-card off';
       supp.innerHTML = '<div class="supp-head"><span class="supp-title"><i class="dot"></i>영양제 루틴</span>' +
-        '<button class="supp-edit" type="button" data-open-supp>세트 만들기</button></div>' +
-        '<div class="supp-hint">내 영양제 세트를 등록하면 한 번에 체크할 수 있어요</div>';
+        '<button class="supp-link" type="button" data-open-suppspec>영양제 · 스펙' + ARROW_SVG + '</button></div>' +
+        '<div class="supp-hint">성분을 등록하면 한 번에 체크하고, 먹는 제품 스펙까지 남길 수 있어요</div>';
     } else {
       const all = sc.done >= sc.total;
       supp.className = 'supp-card' + (all ? '' : '');
       supp.innerHTML =
         '<div class="supp-head"><span class="supp-title"><i class="dot"></i>' + (k === today ? '오늘' : HL.md(k)) + ' 영양제</span>' +
         '<span class="supp-n">' + sc.done + '/' + sc.total + '</span>' +
-        '<button class="supp-edit" type="button" data-open-supp>세트 편집</button></div>' +
+        '<button class="supp-link" type="button" data-open-suppspec>제품 스펙 · 비교' + ARROW_SVG + '</button></div>' +
         '<button class="supp-all' + (all ? ' done' : '') + '" type="button" data-supp-all>' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5 10-11"/></svg>' +
         (all ? sc.total + '종 모두 체크됨 · 다시 누르면 해제' : '영양제 ' + sc.total + '종 한 번에 체크') + '</button>' +
@@ -194,36 +189,98 @@
       $('#timeline').innerHTML = '<div class="empty"><p>이 날은 기록이 없어요</p><small>아래 한 줄 입력으로 바로 남길 수 있어요</small></div>';
       return;
     }
-    $('#timeline').innerHTML = list.map(e => {
-      const C = HL.CAT[e.cat];
-      const nw = HL.state.newIds.indexOf(e.id) !== -1 ? ' new' : '';
-      let name, meta;
-      if (e.cat === 'bp') {
-        name = '<span class="bp-val">' + e.sys + '/' + e.dia + '</span>' + (e.pulse ? '<span class="pulse">♥ ' + e.pulse + '</span>' : '');
-        meta = '혈압' + (e.memo ? ' · ' + esc(e.memo) : '');
-      } else if (e.cat === 'weight') {
-        name = '<span class="bp-val">' + (e.weight != null ? e.weight + '<small>kg</small>' : '인바디') + '</span>' +
-          (e.fatPct != null ? '<span class="pulse">체지방 ' + e.fatPct + '%</span>' : '');
-        meta = HL.weightMeta(e) || '체중 기록';
-      } else if (e.cat === 'sleep') {
-        name = '<span class="bp-val">' + esc(HL.fmtHours(HL.sleepHours(e))) + '</span>' +
-          (e.quality ? '<span class="pulse">' + esc(e.quality) + '</span>' : '');
-        meta = [e.wakes != null ? '깬 ' + e.wakes + '번' : '', e.memo].filter(Boolean).join(' · ') || '수면 기록';
-      } else {
-        name = esc(e.name);
-        meta = [e.intensity, e.detail, e.rx, e.cat === 'hospital' && e.cost ? Number(e.cost).toLocaleString('ko-KR') + '원' : '', e.memo]
-          .filter(Boolean).join(' · ');
-        if (e.cat === 'hospital' && e.next) meta += (meta ? ' · ' : '') + '다음 ' + HL.md(e.next);
-      }
-      return '<button class="tl-row' + nw + '" type="button" data-id="' + e.id + '" style="--c:' + C.color + ';--t:' + C.tint + ';--d:' + C.deep + '">' +
-        '<span class="tl-time">' + esc(e.time || '') + '</span>' +
-        '<span class="tl-bar"></span>' +
-        '<div class="tl-body"><div class="tl-name">' + name +
-        (e.photo ? '<span class="tl-pin" aria-label="사진 첨부됨"></span>' : '') + '</div>' +
-        (meta ? '<div class="tl-meta">' + meta + '</div>' : '') + '</div>' +
-        '<span class="tl-cat" style="--t:' + C.tint + ';--d:' + C.deep + '">' + C.short + '</span></button>';
-    }).join('');
+    $('#timeline').innerHTML = groupsHtml(list);
   };
+
+  /* ---------- 타임라인: 카테고리 묶음 + 컬러 칩 (전 카테고리 같은 형식) ---------- */
+  const ARROW_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
+  const X_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+  function groupsOf(list) {
+    const map = new Map();
+    list.forEach(e => { if (!map.has(e.cat)) map.set(e.cat, []); map.get(e.cat).push(e); });
+    const groups = Array.from(map.entries()).map(([cat, items]) => ({ cat: cat, items: items }));
+    groups.forEach(g => g.items.sort((a, b) => (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0));
+    groups.sort((a, b) => {
+      const ta = a.items[0].time || '', tb = b.items[0].time || '';
+      if (ta !== tb) return ta < tb ? -1 : 1;
+      return HL.ORDER.indexOf(a.cat) - HL.ORDER.indexOf(b.cat);
+    });
+    return groups;
+  }
+
+  function shortText(s, n) {
+    s = String(s || '');
+    return s.length > n ? s.slice(0, n).trim() + '…' : s;
+  }
+
+  function chipParts(e) {
+    let main = '', bits = [];
+    if (e.cat === 'bp') {
+      main = (e.sys || '') + '/' + (e.dia || '');
+      if (e.pulse) bits.push('♥ ' + e.pulse);
+      if (e.memo) bits.push(e.memo);
+    } else if (e.cat === 'weight') {
+      main = e.weight != null ? e.weight + 'kg' : '인바디';
+      if (e.fatPct != null) bits.push('체지방 ' + e.fatPct + '%');
+      else if (e.muscle != null) bits.push('골격근 ' + e.muscle + 'kg');
+      if (e.memo) bits.push(e.memo);
+    } else if (e.cat === 'sleep') {
+      main = HL.fmtHours(HL.sleepHours(e));
+      const q = [e.quality, e.wakes != null ? '깬 ' + e.wakes + '번' : ''].filter(Boolean).join(' ');
+      if (q) bits.push(q);
+      if (e.memo) bits.push(e.memo);
+    } else if (e.cat === 'exercise') {
+      main = shortText(e.part || e.name, 14);
+      if (e.intensity) bits.push(e.intensity);
+      if (e.memo) bits.push(e.memo);
+    } else if (e.cat === 'hospital') {
+      main = shortText(e.name, 14);
+      if (e.rx) bits.push(e.rx);
+      if (e.cost) bits.push(Number(e.cost).toLocaleString('ko-KR') + '원');
+      if (e.memo) bits.push(e.memo);
+    } else {
+      main = shortText(e.name, 14);
+      if (e.intensity) bits.push(e.intensity);
+      if (e.detail) bits.push(e.detail);
+      if (e.memo) bits.push(e.memo);
+    }
+    return { main: main || HL.entryLabel(e), bits: bits };
+  }
+
+  function chipHtml(e) {
+    const C = HL.CAT[e.cat] || HL.CAT.symptom;
+    const p = chipParts(e);
+    const nw = HL.state.newIds.indexOf(e.id) !== -1 ? ' new' : '';
+    const src = e.src === 'workout-hub' ? '<em class="src">운동허브</em>' : '';
+    const pin = e.photo ? '<span class="cpin" aria-label="사진 첨부됨"></span>' : '';
+    let md = '';
+    p.bits.slice(0, 2).forEach((b, i) => {
+      md += (i ? '<span class="dot">·</span>' : '') + '<span class="cd">' + esc(shortText(b, 12)) + '</span>';
+    });
+    return '<span class="chip' + nw + '" role="button" tabindex="0" data-id="' + e.id + '" title="' + esc(e.name || '') + '" style="--t:' + C.tint + ';--d:' + C.deep + '">' +
+      '<span class="ct">' + esc(e.time || '') + '</span><b>' + esc(p.main) + '</b>' + pin +
+      (md ? '<span class="md">' + md + '</span>' : '') + src +
+      '<button class="cx" type="button" data-del="' + e.id + '" aria-label="' + esc(p.main) + ' 삭제">' + X_SVG + '</button></span>';
+  }
+
+  function groupsHtml(list) {
+    return groupsOf(list).map(g => {
+      const C = HL.CAT[g.cat] || HL.CAT.symptom;
+      const times = g.items.map(e => e.time || '').filter(Boolean);
+      let gtime = times[0] || '';
+      if (times.length > 1) {
+        const a = times[0], b = times[times.length - 1];
+        gtime = a === b ? a : a + ' – ' + b;
+      }
+      const nw = g.items.some(e => HL.state.newIds.indexOf(e.id) !== -1) ? ' new' : '';
+      return '<div class="grp' + nw + '" style="--t:' + C.tint + ';--d:' + C.deep + '">' +
+        '<div class="gh"><span class="gb">' + C.short + '</span>' +
+        (gtime ? '<span class="gtime">' + esc(gtime) + '</span>' : '') +
+        '<span class="gn">' + g.items.length + '개</span></div>' +
+        '<div class="chips">' + g.items.map(chipHtml).join('') + '</div></div>';
+    }).join('');
+  }
 
   /* ---------- 동작 ---------- */
   HL.selectDate = function (k) {
@@ -305,6 +362,31 @@
     HL.setSuppDone(k, done);
     HL.renderDay();
     HL.renderCalendar();
+  };
+
+  /* 칩 하나 지우기 (되돌리기 가능) */
+  HL.removeEntry = function (id) {
+    const i = (HL.state.entries || []).findIndex(e => e.id === id);
+    if (i === -1) return;
+    const gone = HL.state.entries[i];
+    HL.state.entries.splice(i, 1);
+    if (gone.ref) {
+      HL.state.whHidden = (HL.state.whHidden || []).concat([gone.ref]);
+      if (HL.state.whHidden.length > 400) HL.state.whHidden = HL.state.whHidden.slice(-400);
+    }
+    HL.save(true);
+    HL.renderCalendar();
+    HL.renderDay();
+    if (HL.renderPatterns) HL.renderPatterns();
+    HL.toast((gone.src === 'workout-hub' ? '이 기기에서만 뺐어요 · 운동 허브 기록은 그대로' : '기록을 지웠어요'), {
+      label: '되돌리기', fn: () => {
+        HL.state.entries.push(gone);
+        if (gone.ref) HL.state.whHidden = (HL.state.whHidden || []).filter(r => r !== gone.ref);
+        HL.save(true); HL.renderCalendar(); HL.renderDay();
+        if (HL.renderPatterns) HL.renderPatterns();
+        HL.toast('되돌렸어요');
+      }
+    });
   };
 
   HL.renderAll = function () {

@@ -113,6 +113,7 @@
     });
 
     $('#suppCard').addEventListener('click', ev => {
+      if (ev.target.closest('[data-open-suppspec]')) { HL.openSuppPage(); return; }
       if (ev.target.closest('[data-open-supp]')) { HL.openSettings('supp'); return; }
       if (ev.target.closest('[data-supp-all]')) { HL.toggleSuppAll(HL.state.selected); return; }
       const item = ev.target.closest('[data-supp]');
@@ -120,8 +121,17 @@
     });
 
     $('#timeline').addEventListener('click', ev => {
+      const del = ev.target.closest('[data-del]');
+      if (del) { ev.stopPropagation(); HL.removeEntry(del.getAttribute('data-del')); return; }
       const row = ev.target.closest('[data-id]');
       if (row) HL.openEntry({ id: row.getAttribute('data-id') });
+    });
+    $('#timeline').addEventListener('keydown', ev => {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      const chip = ev.target.closest('.chip[data-id]');
+      if (!chip) return;
+      ev.preventDefault();
+      HL.openEntry({ id: chip.getAttribute('data-id') });
     });
 
     $('#dayAdd').addEventListener('click', () => HL.openEntry({ date: HL.state.selected }));
@@ -181,15 +191,61 @@
     });
   }
 
+  /* ---------------- iOS 키보드가 올라올 때 시트가 위로 밀리지 않게 ---------------- */
+  function setupKeyboard() {
+    const vv = window.visualViewport;
+    const root = document.documentElement;
+    const reveal = t => {
+      try {
+        if (!t || !t.closest || !t.closest('.sheet, .page')) return;
+        const sc = t.closest('.doc-body, .pagebody');
+        if (!sc || !sc.clientHeight) return;
+        const r = t.getBoundingClientRect(), sr = sc.getBoundingClientRect();
+        if (r.top < sr.top + 10 || r.bottom > sr.bottom - 12) {
+          sc.scrollTop += Math.round((r.top + r.bottom) / 2 - (sr.top + sr.bottom) / 2);
+        }
+      } catch (e) { }
+    };
+    const unpin = () => {
+      if (window.scrollY || root.scrollTop || (vv && vv.offsetTop > 0)) {
+        window.scrollTo(0, 0); root.scrollTop = 0; document.body.scrollTop = 0;
+      }
+    };
+    if (vv) {
+      const apply = () => {
+        const kb = window.innerHeight - Math.round(vv.height);
+        const up = kb > 120;
+        if (up) root.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+        else root.style.removeProperty('--vvh');
+        if (up) { unpin(); reveal(document.activeElement); }
+      };
+      vv.addEventListener('resize', apply);
+      vv.addEventListener('scroll', apply);
+      apply();
+    }
+    document.addEventListener('focusin', ev => {
+      const t = ev.target;
+      if (!t || !t.closest || !t.closest('.sheet, .page')) return;
+      [90, 280, 560].forEach(ms => setTimeout(() => {
+        if (document.activeElement !== t) return;
+        unpin(); reveal(t);
+      }, ms));
+    }, true);
+  }
+
   /* ---------------- 시작 ---------------- */
   function init() {
     bind();
     HL.bindSheets();
+    if (HL.bindSupp) HL.bindSupp();
     if (HL.bindCheckup) HL.bindCheckup();
     HL.initMic();
     HL.renderAll();
     if (HL.renderCheckup) HL.renderCheckup();
     maybeWelcome();
+    setupKeyboard();
+    if (HL.whFromUrl && HL.whFromUrl()) HL.toast('운동 허브 방을 연결했어요');
+    setTimeout(() => { if (HL.whAutoStart) HL.whAutoStart(); }, 700);
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -219,6 +275,16 @@
     openFile: id => HL.openFile(id),
     weightEntries: () => HL.weightEntries(),
     sleepNights: () => HL.sleepNights(),
+    openSupp: () => HL.openSuppPage(),
+    closeSupp: () => HL.closeSuppPage(),
+    openSuppSheet: o => HL.openSuppSheet(o),
+    saveSupp: () => document.getElementById('suppSaveBtn').click(),
+    suppProducts: () => HL.state.supp.products || [],
+    suppCompare: () => HL.suppCompareList(),
+    suppRevert: it => HL.suppRevert(it),
+    whSet: o => HL.whSet(o),
+    whPull: o => HL.whPull(o || {}),
+    whStatus: () => HL.whStatusText(),
     hasAnyRecord: () => hasAnyRecord(),
     snapshotSafety: s => HL.snapshotSafety(s),
     restoreSafety: () => HL.restoreSafety()

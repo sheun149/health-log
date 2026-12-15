@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="./app.css?v=10" />
+<link rel="stylesheet" href="./app.css?v=11" />
 </head>
 <body>
 <div class="app" id="app">
@@ -404,16 +404,45 @@
   </div>
 </div>
 
+<!-- ================= full page: 영양제 스펙 · 비교 ================= -->
+<div class="page" id="pageSupp" hidden>
+  <div class="page-in">
+    <div class="subnav"></div>
+    <div class="pagebody"></div>
+    <div class="pagefoot"></div>
+  </div>
+</div>
+
+<!-- ================= supplement spec sheet ================= -->
+<div class="sheet" id="suppSheet" role="dialog" aria-modal="true" aria-labelledby="suppTitle" hidden>
+  <div class="grab" aria-hidden="true"></div>
+  <div class="doc-head">
+    <div>
+      <div class="doc-eyebrow">영양제</div>
+      <h2 id="suppTitle">제품 추가 / 교체</h2>
+    </div>
+    <button class="x" id="suppClose" type="button" aria-label="닫기">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
+    </button>
+  </div>
+  <div class="doc-body entry-body" id="suppBody"></div>
+  <div class="doc-foot">
+    <button class="done" id="suppSaveBtn" type="button">저장</button>
+  </div>
+</div>
+
 <div class="toast" id="toast" hidden></div>
 
 <noscript><p style="padding:24px;text-align:center;font-size:13px">이 앱은 자바스크립트가 필요해요.</p></noscript>
-<script src="./js/core.js?v=10"></script>
-<script src="./js/db.js?v=10"></script>
-<script src="./js/parse.js?v=10"></script>
-<script src="./js/calendar.js?v=10"></script>
-<script src="./js/patterns.js?v=10"></script>
-<script src="./js/sheets.js?v=10"></script>
-<script src="./js/checkup.js?v=10"></script>
-<script src="./js/main.js?v=10"></script>
+<script src="./js/core.js?v=11"></script>
+<script src="./js/db.js?v=11"></script>
+<script src="./js/parse.js?v=11"></script>
+<script src="./js/calendar.js?v=11"></script>
+<script src="./js/patterns.js?v=11"></script>
+<script src="./js/sheets.js?v=11"></script>
+<script src="./js/checkup.js?v=11"></script>
+<script src="./js/supp.js?v=11"></script>
+<script src="./js/wh.js?v=11"></script>
+<script src="./js/main.js?v=11"></script>
 </body>
 </html>
