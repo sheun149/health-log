@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#FBFAF8" />
-<meta name="description" content="오늘몸 — 혈압·증상·컨디션·생리 주기·병원 기록과 항목별 몰아보기" />
+<meta name="description" content="오늘몸 — 혈압·체중·인바디·수면·증상·컨디션·생리 주기·병원 기록과 건강검진 연도별 비교" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="apple-mobile-web-app-title" content="오늘몸" />
@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="./app.css?v=6" />
+<link rel="stylesheet" href="./app.css?v=7" />
 </head>
 <body>
 <div class="app" id="app">
@@ -42,9 +42,10 @@
   </header>
 
   <!-- ================= tabs ================= -->
-  <div class="seg" id="seg" data-view="calendar" role="tablist" aria-label="보기 전환">
+  <div class="seg three" id="seg" data-view="calendar" role="tablist" aria-label="보기 전환">
     <button class="seg-btn is-on" type="button" role="tab" aria-selected="true" data-view="calendar">달력</button>
     <button class="seg-btn" type="button" role="tab" aria-selected="false" data-view="patterns">패턴 · 병원</button>
+    <button class="seg-btn" type="button" role="tab" aria-selected="false" data-view="checkup">건강검진</button>
     <span class="seg-thumb" aria-hidden="true"></span>
   </div>
 
@@ -104,6 +105,33 @@
       <section class="card hosp-card" id="hospitalCard"></section>
     </div>
     <div id="itemDetail" hidden></div>
+  </section>
+
+  <!-- ================= checkup view ================= -->
+  <section class="view" id="view-checkup" role="tabpanel" aria-label="건강검진" hidden>
+    <div class="p-head">
+      <h2>건강검진</h2>
+      <p>연도별 수치를 나란히 놓고, 결과지 원본을 그대로 보관해요</p>
+    </div>
+
+    <section class="card ck-actions-card">
+      <div class="ck-actions">
+        <button class="ck-act primary" id="ckUpload" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4.5"/><path d="M7 9.5 12 4.5l5 5"/><path d="M5 19.5h14"/></svg>
+          검진 원본 올리기
+        </button>
+        <button class="ck-act" id="ckPaste" type="button">JSON 붙여넣기</button>
+        <button class="ck-act" id="ckAdd" type="button">직접 입력</button>
+      </div>
+      <p class="ck-note">PDF·사진 여러 장을 올릴 수 있어요 · 외부로 보내지 않고 이 기기(IndexedDB)에만 저장돼요</p>
+      <input id="ckFileInput" type="file" accept="application/pdf,image/*" multiple hidden />
+    </section>
+
+    <section class="card ck-years" id="ckYears"></section>
+    <section class="card ck-compare" id="ckCompare"></section>
+    <section class="card ck-files" id="ckFiles"></section>
+
+    <p class="foot-note">검진 원본은 이 기기에만 보관돼요 · 폰을 바꾸기 전에 원본을 따로 백업해 두세요</p>
   </section>
 
 </div>
@@ -181,6 +209,38 @@
         <label class="fcol"><span>맥박</span><input id="fPulse" type="number" inputmode="numeric" placeholder="72" /></label>
       </div>
     </div>
+    <div class="field" id="weightFields" hidden>
+      <label class="flabel">체중 · 인바디 <em class="flabel-em">체중만 적어도 돼요</em></label>
+      <div class="num-grid">
+        <label class="fcol"><span>체중 (kg)</span><input id="fWeight" type="number" inputmode="decimal" step="0.1" placeholder="52.4" /></label>
+        <label class="fcol"><span>골격근량 (kg)</span><input id="fMuscle" type="number" inputmode="decimal" step="0.1" placeholder="20.9" /></label>
+        <label class="fcol"><span>체지방률 (%)</span><input id="fFatPct" type="number" inputmode="decimal" step="0.1" placeholder="24.5" /></label>
+        <label class="fcol"><span>체지방량 (kg)</span><input id="fFatMass" type="number" inputmode="decimal" step="0.1" placeholder="12.8" /></label>
+        <label class="fcol"><span>내장지방 레벨</span><input id="fVisceral" type="number" inputmode="numeric" step="1" placeholder="4" /></label>
+      </div>
+      <div class="photo-row">
+        <button class="photo-add" id="wPhotoAdd" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10.5" r="1.6"/><path d="M4 17.5l4.8-4.3 3.4 3 2.6-2.2 4.7 4"/></svg>
+          인바디 결과지 사진
+        </button>
+        <div class="photo-prev" id="wPhotoPrev" hidden></div>
+      </div>
+      <input id="fPhoto" type="file" accept="image/*" hidden />
+    </div>
+    <div class="field" id="sleepFields" hidden>
+      <label class="flabel">수면 시간 <em class="flabel-em">예: 6시간 30분</em></label>
+      <div class="row3">
+        <label class="fcol"><span>시간</span><input id="fHours" type="number" inputmode="decimal" step="1" min="0" max="20" placeholder="6" /></label>
+        <label class="fcol"><span>분</span><input id="fMins" type="number" inputmode="numeric" step="5" min="0" max="55" placeholder="30" /></label>
+        <label class="fcol"><span>깬 횟수</span><input id="fWakes" type="number" inputmode="numeric" step="1" min="0" max="20" placeholder="선택" /></label>
+      </div>
+      <label class="flabel" style="margin-top:10px">수면 질</label>
+      <div class="seg3" id="fQuality">
+        <button type="button" data-v="좋음">좋음</button>
+        <button type="button" data-v="보통" class="is-on">보통</button>
+        <button type="button" data-v="설침">설침</button>
+      </div>
+    </div>
     <div class="field" id="foodField">
       <label class="flabel">때</label>
       <div class="seg3" id="fFood">
@@ -246,14 +306,114 @@
   </div>
 </div>
 
+<!-- ================= checkup sheet ================= -->
+<div class="sheet" id="ckSheet" role="dialog" aria-modal="true" aria-labelledby="ckTitle" hidden>
+  <div class="grab" aria-hidden="true"></div>
+  <div class="doc-head">
+    <div>
+      <div class="doc-eyebrow">건강검진</div>
+      <h2 id="ckTitle">검진 기록</h2>
+    </div>
+    <button class="x" id="ckClose" type="button" aria-label="닫기">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
+    </button>
+  </div>
+  <div class="doc-body entry-body">
+    <div class="field row2">
+      <label class="fcol"><span>검진 연도</span><input id="ckYear" type="number" inputmode="numeric" step="1" placeholder="2026" /></label>
+      <label class="fcol"><span>검진일</span><input id="ckDate" type="date" /></label>
+    </div>
+    <div class="field">
+      <label class="flabel">종합 판정</label>
+      <div class="seg3" id="ckVerdict">
+        <button type="button" data-v="정상" class="is-on">정상</button>
+        <button type="button" data-v="경계">경계</button>
+        <button type="button" data-v="주의">주의</button>
+      </div>
+    </div>
+    <div id="ckFields"></div>
+    <div class="field">
+      <label class="fcol"><span class="flabel">판정 · 소견 메모</span><textarea id="ckMemo" rows="2" placeholder="예: 공복혈당 96 경계 · 6개월 뒤 재검"></textarea></label>
+    </div>
+  </div>
+  <div class="doc-foot">
+    <button class="del" id="ckDel" type="button" hidden>삭제</button>
+    <button class="done" id="ckSave" type="button">저장</button>
+  </div>
+</div>
+
+<!-- ================= checkup json sheet ================= -->
+<div class="sheet" id="ckJsonSheet" role="dialog" aria-modal="true" aria-labelledby="ckJsonTitle" hidden>
+  <div class="grab" aria-hidden="true"></div>
+  <div class="doc-head">
+    <div>
+      <div class="doc-eyebrow">건강검진</div>
+      <h2 id="ckJsonTitle">JSON 붙여넣기</h2>
+      <p>피클이 정리해 준 검진 수치를 그대로 넣어요</p>
+    </div>
+    <button class="x" id="ckJsonClose" type="button" aria-label="닫기">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
+    </button>
+  </div>
+  <div class="doc-body entry-body">
+    <p class="set-note" style="margin:0 0 8px">한 해 또는 여러 해를 한번에 넣을 수 있어요. 이미 있는 해는 수치만 더해져요. <b>인바디 결과지</b>는 <b>date·weight·fatPct</b>를 넣으면 체중·인바디 기록으로 저장돼요.</p>
+    <textarea id="ckJsonText" class="json-box" rows="9" spellcheck="false" placeholder='{ "year": 2025, "date": "2025-11-20", "items": { "height": 163.1, "weight": 55.2, "bmi": 20.8, "waist": 71, "sbp": 112, "dbp": 70, "glucose": 96, "chol": 199 }, "verdict": "경계", "memo": "공복혈당 경계" }'></textarea>
+    <details class="schema-box">
+      <summary>스키마 · 항목 이름 보기</summary>
+      <pre id="ckSchema">{
+  "year": 2025,
+  "date": "2025-11-20",
+  "items": {
+    "height": 163.1, "weight": 55.2, "bmi": 20.8, "waist": 71,
+    "sbp": 112, "dbp": 70,
+    "glucose": 96, "hba1c": 5.4, "chol": 199, "hdl": 61, "ldl": 112, "tg": 96,
+    "ast": 22, "alt": 19, "ggt": 21, "hgb": 13.0, "cr": 0.71, "egfr": 101
+  },
+  "verdict": "정상 | 경계 | 주의",
+  "memo": "판정·소견 메모"
+}</pre>
+      <div class="btn-row" style="margin-top:8px">
+        <button class="btn sm" id="ckJsonCopy" type="button">스키마 복사</button>
+      </div>
+      <p class="set-note">신장·체중·BMI·허리둘레 · 수축기/이완기 · 공복혈당·당화혈색소·콜레스테롤(총/HDL/LDL)·중성지방 · AST·ALT·감마GTP·혈색소·크레아티닌·eGFR · 한글 이름(공복혈당, 혈색소 …)도 그대로 알아들어요.</p>
+    </details>
+  </div>
+  <div class="doc-foot">
+    <button class="copy" id="ckJsonPick" type="button">파일 불러오기</button>
+    <button class="done" id="ckJsonApply" type="button">적용</button>
+    <input id="ckJsonFile" type="file" accept="application/json,.json" hidden />
+  </div>
+</div>
+
+<!-- ================= file viewer ================= -->
+<div class="viewer" id="viewer" hidden>
+  <div class="vw-back" id="vwBackdrop"></div>
+  <div class="vw-panel" role="dialog" aria-modal="true" aria-label="검진 원본 보기">
+    <div class="vw-head">
+      <div class="vw-title">
+        <div class="vw-name" id="vwName"></div>
+        <div class="vw-meta" id="vwMeta"></div>
+      </div>
+      <div class="vw-tools">
+        <button id="vwOpen" type="button">새 창</button>
+        <button id="vwDown" type="button">저장</button>
+        <button class="vw-x" id="vwClose" type="button" aria-label="닫기">✕</button>
+      </div>
+    </div>
+    <div class="vw-body" id="vwBody"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast" hidden></div>
 
 <noscript><p style="padding:24px;text-align:center;font-size:13px">이 앱은 자바스크립트가 필요해요.</p></noscript>
-<script src="./js/core.js?v=6"></script>
-<script src="./js/parse.js?v=6"></script>
-<script src="./js/calendar.js?v=6"></script>
-<script src="./js/patterns.js?v=6"></script>
-<script src="./js/sheets.js?v=6"></script>
-<script src="./js/main.js?v=6"></script>
+<script src="./js/core.js?v=7"></script>
+<script src="./js/db.js?v=7"></script>
+<script src="./js/parse.js?v=7"></script>
+<script src="./js/calendar.js?v=7"></script>
+<script src="./js/patterns.js?v=7"></script>
+<script src="./js/sheets.js?v=7"></script>
+<script src="./js/checkup.js?v=7"></script>
+<script src="./js/main.js?v=7"></script>
 </body>
 </html>

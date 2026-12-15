@@ -1,5 +1,6 @@
 /* =========================================================
-   오늘몸 v1 — core: 상수 · 유틸 · 사전 · 저장소 · 샘플
+   오늘몸 v2 — core: 상수 · 유틸 · 사전 · 저장소 · 샘플
+   (v1 기록 100% 호환 · 체중·인바디 / 수면 / 건강검진 추가)
    ========================================================= */
 window.HL = window.HL || {};
 (function (HL) {
@@ -13,17 +14,22 @@ window.HL = window.HL || {};
     caffeine: { key: 'caffeine', label: '카페인',   short: '카페인',   color: '#9E8EE0', tint: '#F1EEFC', deep: '#5A4796' },
     med:      { key: 'med',      label: '약·영양제', short: '약',      color: '#4FC3A8', tint: '#E6F7F1', deep: '#147A65' },
     hospital: { key: 'hospital', label: '병원',     short: '병원',     color: '#6BA3E4', tint: '#EAF2FD', deep: '#2A63A6' },
-    bp:       { key: 'bp',       label: '혈압',     short: '혈압',     color: '#E2675F', tint: '#FCE3E1', deep: '#A5372F' }
+    bp:       { key: 'bp',       label: '혈압',     short: '혈압',     color: '#E2675F', tint: '#FCE3E1', deep: '#A5372F' },
+    weight:   { key: 'weight',   label: '체중·인바디', short: '체중',   color: '#5B5FD6', tint: '#E9E9FC', deep: '#383C9B' },
+    sleep:    { key: 'sleep',    label: '수면',     short: '수면',     color: '#4F5D85', tint: '#E7EAF3', deep: '#2E3853' }
   };
-  HL.ORDER = ['bp', 'symptom', 'med', 'hospital', 'food', 'caffeine', 'exercise'];
-  // 달력 띠 우선순위 (혈압·증상·약(영양제)을 먼저)
-  HL.BAND_ORDER = ['bp', 'symptom', 'med', 'hospital', 'food', 'caffeine', 'exercise'];
+  HL.ORDER = ['bp', 'weight', 'sleep', 'symptom', 'med', 'hospital', 'food', 'caffeine', 'exercise'];
+  // 달력 띠 우선순위 (혈압·체중·수면을 먼저)
+  HL.BAND_ORDER = ['bp', 'weight', 'sleep', 'symptom', 'med', 'hospital', 'food', 'caffeine', 'exercise'];
   HL.DOW = ['일', '월', '화', '수', '목', '금', '토'];
   HL.INTENSITY = ['약함', '보통', '심함'];
+  HL.SLEEP_QUALITY = ['좋음', '보통', '설침'];
+  HL.SLEEP_SHORT_H = 6;      // '전날 수면 6시간 미만' 기준
   HL.CAT_ICON = {
     exercise: 'M6 14l3-4 3 3 4-6', symptom: 'M12 5v9M8.5 8.5h7',
     food: 'M7 4v6a2 2 0 004 0V4M9 10v10', caffeine: 'M5 8h11v4a4 4 0 01-4 4H9a4 4 0 01-4-4V8zm11 1h2a2.5 2.5 0 010 5h-2',
-    med: 'M7 12h10M12 7v10', hospital: 'M12 6v8M8 10h8'
+    med: 'M7 12h10M12 7v10', hospital: 'M12 6v8M8 10h8',
+    weight: 'M5 18h14M8 18l1.6-9h4.8L16 18M9.6 12h4.8', sleep: 'M20 14.5A8 8 0 019.5 4a8.4 8.4 0 105.5 12.5'
   };
 
   /* ---------------- 유틸 ---------------- */
@@ -80,7 +86,12 @@ window.HL = window.HL || {};
     { cat: 'symptom', words: ['종일 졸', '종일졸', '하루 종일 졸', '너무 졸', '계속 졸', '자꾸 졸', '졸림', '졸려', '졸음', '낮잠', '잠이 쏟아'], name: '졸림', tags: ['졸림', '과다수면'] },
     { cat: 'symptom', words: ['어지럼', '어지러', '현기증'], name: '어지럼', tags: ['어지럼'] },
     { cat: 'symptom', words: ['소화', '더부룩', '속쓰림', '속 쓰림', '설사', '변비'], name: '소화불편', tags: ['소화'] },
-    { cat: 'symptom', words: ['수면'], name: '수면', tags: ['수면'] },
+
+    /* 체중 · 인바디 */
+    { cat: 'weight', words: ['체중', '몸무게', '인바디', '체지방률', '체지방량', '골격근', '내장지방'], name: '체중', tags: ['체중', '인바디'] },
+
+    /* 수면 (시간이 함께 적힌 경우는 parse.js가 먼저 처리) */
+    { cat: 'sleep', words: ['수면', '숙면', '설침'], name: '수면', tags: ['수면'] },
 
     /* 식사 · 야식 */
     { cat: 'food', words: ['떡볶이', '떡볶'], name: '떡볶이', tags: ['야식', '밀가루', '매운맛'] },
@@ -119,6 +130,8 @@ window.HL = window.HL || {};
   HL.CAFFEINE_PRESET = ['아메리카노', '디카페인 라떼', '녹차'];
   HL.MED_PRESET = ['소청룡탕', '쌍화탕', '약'];
   HL.HOSPITAL_PRESET = ['한의원', '이비인후과', '산부인과', '내과', '병원'];
+  HL.WEIGHT_PRESET = ['체중', '인바디'];
+  HL.SLEEP_PRESET = ['수면'];
 
   /* ---------------- 저장소 ---------------- */
   HL.KEY = 'healthlog:v1';
@@ -188,14 +201,62 @@ window.HL = window.HL || {};
 
   /* 상태 */
   HL.defaultState = () => ({
-    v: 1,
+    v: 2,
     name: '오늘몸',
     entries: [],
     supp: { sets: [{ from: HL.addDays(HL.today(), -40), items: ['유산균', '비타민D', '오메가3', '철분'] }] },
     suppLog: {},
     cycle: { len: 28, periodLen: 5, periods: [] },
+    checkups: [],
+    files: [],
     seeded: false
   });
+
+  /* ---------------- 수면 · 체중 도우미 ---------------- */
+  HL.hoursFromText = function (text) {
+    const t = String(text || '');
+    let m = t.match(/(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분)?/);
+    if (m) {
+      let h = +m[1] + (+(m[2] || 0)) / 60;
+      if (/반/.test(t)) h += 0.5;
+      return Math.round(h * 100) / 100;
+    }
+    m = t.match(/(\d{1,3})\s*분\s*(?:잤|잠|수면)/);
+    if (m) return Math.round((+m[1] / 60) * 100) / 100;
+    return null;
+  };
+  HL.sleepHours = function (e) {
+    if (!e) return null;
+    if (typeof e.hours === 'number' && isFinite(e.hours)) return e.hours;
+    return HL.hoursFromText(e.detail);
+  };
+  HL.fmtHours = function (h) {
+    if (h == null || !isFinite(h)) return '-';
+    const total = Math.round(h * 60);
+    const hh = Math.floor(total / 60), mm = total % 60;
+    if (!hh) return mm + '분';
+    return hh + '시간' + (mm ? ' ' + mm + '분' : '');
+  };
+  HL.fmtHoursShort = function (h) {
+    if (h == null || !isFinite(h)) return '-';
+    return (Math.round(h * 10) / 10) + 'h';
+  };
+  /* date 하루의 수면 기록 (없으면 전날 새벽 기록까지) */
+  HL.sleepEntry = function (date) {
+    const list = (HL.state.entries || []).filter(e => e.cat === 'sleep' && e.date === date);
+    return list.slice(-1)[0] || null;
+  };
+  HL.sleepBefore = function (date) {
+    return HL.sleepEntry(HL.addDays(date, -1)) || HL.sleepEntry(date);
+  };
+  HL.sleepNights = function () {
+    return (HL.state.entries || []).filter(e => e.cat === 'sleep' && HL.sleepHours(e) != null)
+      .sort((a, b) => (a.date + (a.time || '')) < (b.date + (b.time || '')) ? -1 : 1);
+  };
+  HL.weightEntries = function () {
+    return (HL.state.entries || []).filter(e => e.cat === 'weight')
+      .sort((a, b) => (a.date + (a.time || '')) < (b.date + (b.time || '')) ? -1 : 1);
+  };
 
   HL.load = function () {
     try {
@@ -204,13 +265,37 @@ window.HL = window.HL || {};
       const s = JSON.parse(raw);
       if (!s || typeof s !== 'object') return null;
       const base = HL.defaultState();
-      return Object.assign(base, s, {
+      const out = Object.assign(base, s, {
         supp: Object.assign(base.supp, s.supp || {}),
         cycle: Object.assign(base.cycle, s.cycle || {}),
         entries: Array.isArray(s.entries) ? s.entries : [],
-        suppLog: s.suppLog && typeof s.suppLog === 'object' ? s.suppLog : {}
+        suppLog: s.suppLog && typeof s.suppLog === 'object' ? s.suppLog : {},
+        checkups: Array.isArray(s.checkups) ? s.checkups : [],
+        files: Array.isArray(s.files) ? s.files : []
       });
+      if (HL.migrate(out)) out.__migrated = true;
+      return out;
     } catch (e) { return null; }
+  };
+
+  /* v1 → v2: '증상 · 수면' 기록을 수면 항목으로 옮기고 시간을 숫자로 보관 */
+  HL.migrate = function (s) {
+    let changed = false;
+    (s.entries || []).forEach(e => {
+      if (!e || (e.cat !== 'symptom' && e.cat !== 'sleep')) return;
+      if (e.cat === 'symptom' && e.name === '수면') {
+        e.cat = 'sleep';
+        e.name = '수면';
+        e.tags = ['수면'];
+        changed = true;
+      }
+      if (e.cat === 'sleep' && typeof e.hours !== 'number') {
+        const h = HL.hoursFromText(e.detail);
+        if (h != null) { e.hours = h; changed = true; }
+      }
+    });
+    if (typeof s.v !== 'number' || s.v < 2) { s.v = 2; changed = true; }
+    return changed;
   };
 
   let saveTimer = null;
@@ -225,6 +310,7 @@ window.HL = window.HL || {};
   };
 
   HL.state = HL.load() || HL.defaultState();
+  if (HL.state.__migrated) { delete HL.state.__migrated; HL.save(true); }
   HL.byDate = function (date) {
     return (HL.state.entries || []).filter(e => e.date === date)
       .sort((a, b) => (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0);
@@ -241,7 +327,26 @@ window.HL = window.HL || {};
   HL.entryLabel = function (e) {
     if (!e) return '';
     if (e.cat === 'bp') return (e.sys || '') + '/' + (e.dia || '');
+    if (e.cat === 'weight') return (e.weight != null ? e.weight + 'kg' : '인바디');
+    if (e.cat === 'sleep') return HL.fmtHours(HL.sleepHours(e));
     return e.name || (HL.CAT[e.cat] || {}).label || '';
+  };
+
+  /* ---------------- 체중 · 인바디 기록 도우미 ---------------- */
+  HL.weightBand = function (e) {
+    if (!e) return '';
+    if (e.weight == null) return e.fatPct != null ? '체지방 ' + e.fatPct + '%' : '인바디';
+    return e.fatPct != null ? e.weight + '·' + Math.round(e.fatPct) + '%' : e.weight + 'kg';
+  };
+  HL.weightMeta = function (e) {
+    if (!e) return '';
+    const bits = [];
+    if (e.muscle != null) bits.push('골격근 ' + e.muscle + 'kg');
+    if (e.fatPct != null) bits.push('체지방 ' + e.fatPct + '%');
+    if (e.fatMass != null) bits.push('체지방량 ' + e.fatMass + 'kg');
+    if (e.visceral != null) bits.push('내장지방 ' + e.visceral + '레벨');
+    if (e.memo) bits.push(e.memo);
+    return bits.join(' · ');
   };
 
   /* ---------------- 샘플 데이터 ---------------- */
@@ -264,34 +369,49 @@ window.HL = window.HL || {};
       [-24, '08:50', 'bp', '', '', { sys: 124, dia: 80, pulse: 78 }],
       [-23, '15:10', 'caffeine', '아메리카노', '1잔', { tags: ['카페인', '1잔'] }],
       [-22, '02:40', 'symptom', '불면', '새벽까지 뒤척', { tags: ['불면', '수면'], intensity: '심함' }],
-      [-22, '07:20', 'symptom', '수면', '5시간 10분', { tags: ['수면'] }],
+      [-22, '07:20', 'sleep', '수면', '5시간 10분', { tags: ['수면'] }],
+      [-19, '07:20', 'sleep', '수면', '6시간 40분', { tags: ['수면'], quality: '좋음' }],
       [-19, '09:30', 'exercise', '산전필테', '40분', { tags: ['운동', '근력'], intensity: '보통' }],
+      [-17, '07:10', 'sleep', '수면', '6시간 10분', { tags: ['수면'] }],
+      [-15, '07:30', 'sleep', '수면', '5시간 50분', { tags: ['수면'], wakes: 1 }],
+
       [-18, '14:00', 'symptom', '졸림', '종일 졸림', { tags: ['졸림', '과다수면'], intensity: '심함' }],
       [-17, '09:05', 'bp', '', '', { sys: 120, dia: 78, pulse: 72 }],
       [-16, '16:00', 'symptom', '유독 피로', '몸이 무거움', { tags: ['피로', '기력'], intensity: '심함' }],
       [-15, '22:10', 'food', '곱창', '야식', { tags: ['야식', '기름진'] }],
       [-14, '14:20', 'caffeine', '디카페인 라떼', '1잔', { tags: ['카페인', '디카페인', '1잔'] }],
 
+      [-13, '07:15', 'sleep', '수면', '7시간', { tags: ['수면'], quality: '좋음' }],
       [-13, '08:10', 'bp', '', '', { sys: 118, dia: 76, pulse: 72 }],
+      [-12, '07:05', 'sleep', '수면', '6시간 20분', { tags: ['수면'] }],
+
       [-13, '19:00', 'exercise', '순환운동', '20분', { tags: ['운동', '유산소'], intensity: '보통' }],
       [-13, '22:30', 'food', '떡볶이', '야식', { tags: ['야식', '밀가루', '매운맛'] }],
       [-12, '09:10', 'symptom', '눈 가려움', '아침부터', { tags: ['눈가려움', '알레르기'], intensity: '보통' }],
       [-12, '09:30', 'symptom', '콧물', '맑은 콧물', { tags: ['콧물', '비염'], intensity: '보통' }],
+      [-11, '07:20', 'sleep', '수면', '5시간 30분', { tags: ['수면'], wakes: 2, quality: '설침' }],
       [-11, '08:20', 'bp', '', '', { sys: 122, dia: 78, pulse: 70 }],
+      [-10, '07:10', 'sleep', '수면', '6시간', { tags: ['수면'] }],
+
       [-11, '19:00', 'exercise', '순환운동', '20분', { tags: ['운동', '유산소'], intensity: '보통' }],
       [-10, '14:20', 'caffeine', '아메리카노', '1잔', { tags: ['카페인', '1잔'] }],
       [-10, '21:00', 'symptom', '어깨 담', '오른쪽', { tags: ['어깨담', '근육'], intensity: '보통' }],
+      [-9, '07:25', 'sleep', '수면', '5시간 50분', { tags: ['수면'], wakes: 1 }],
       [-9, '09:20', 'bp', '', '', { sys: 124, dia: 80, pulse: 76 }],
+
       [-9, '09:40', 'symptom', '콧물', '맑은 콧물', { tags: ['콧물', '비염'], intensity: '보통' }],
       [-9, '11:00', 'hospital', '이비인후과', '코 점막 부종 · 비염 소견', { tags: ['병원', '비염'], rx: '비염약 3일분 · 코 세척', cost: 14500 }],
       [-8, '02:30', 'symptom', '불면', '새벽 2시 넘어 잠', { tags: ['불면', '수면'], intensity: '보통' }],
-      [-8, '07:30', 'symptom', '수면', '6시간', { tags: ['수면'] }],
+      [-8, '07:30', 'sleep', '수면', '6시간', { tags: ['수면'] }],
       [-8, '15:00', 'exercise', '산책', '30분', { tags: ['운동', '야외'], intensity: '약함' }],
+      [-7, '07:15', 'sleep', '수면', '6시간 30분', { tags: ['수면'], quality: '좋음' }],
       [-7, '10:00', 'bp', '', '', { sys: 120, dia: 78, pulse: 74 }],
+      [-6, '07:05', 'sleep', '수면', '7시간 10분', { tags: ['수면'], quality: '좋음' }],
+
       [-7, '10:30', 'hospital', '한의원', '소청룡탕 7일분 처방', { tags: ['병원', '한약'], rx: '소청룡탕 7일분', cost: 38000, next: HL.addDays(T, 7) }],
       [-6, '08:10', 'med', '소청룡탕', '1일째', { tags: ['한약'] }],
       [-6, '19:30', 'exercise', '순환운동', '25분', { tags: ['운동', '유산소'], intensity: '보통' }],
-      [-5, '07:10', 'symptom', '수면', '5시간 40분', { tags: ['수면'] }],
+      [-5, '07:10', 'sleep', '수면', '5시간 40분', { tags: ['수면'] }],
       [-5, '08:10', 'med', '소청룡탕', '2일째', { tags: ['한약'] }],
       [-5, '15:40', 'caffeine', '아메리카노', '1잔', { tags: ['카페인', '1잔'] }],
       [-5, '18:30', 'symptom', '콧물', '저녁에 심해짐', { tags: ['콧물', '비염'], intensity: '심함' }],
@@ -299,7 +419,7 @@ window.HL = window.HL || {};
       [-4, '01:20', 'symptom', '불면', '한 시간 넘게 뒤척', { tags: ['불면', '수면'], intensity: '보통' }],
       [-4, '08:10', 'med', '소청룡탕', '3일째', { tags: ['한약'] }],
       [-4, '15:20', 'symptom', '유독 피로', '오후부터 기운 없음', { tags: ['피로', '기력'], intensity: '보통' }],
-      [-3, '07:00', 'symptom', '수면', '5시간 20분', { tags: ['수면'] }],
+      [-3, '07:00', 'sleep', '수면', '5시간 20분', { tags: ['수면'] }],
       [-3, '08:20', 'bp', '', '', { sys: 128, dia: 84, pulse: 80 }],
       [-3, '08:10', 'med', '소청룡탕', '4일째', { tags: ['한약'] }],
       [-3, '09:30', 'exercise', '산전필테', '40분', { tags: ['운동', '근력'], intensity: '보통' }],
@@ -308,9 +428,9 @@ window.HL = window.HL || {};
       [-2, '14:00', 'symptom', '유독 피로', '누워만 있었음', { tags: ['피로', '기력'], intensity: '심함' }],
       [-2, '15:00', 'caffeine', '디카페인 라떼', '1잔', { tags: ['카페인', '디카페인', '1잔'] }],
       [-2, '21:40', 'food', '차이나', '야식', { tags: ['야식', '밀가루'] }],
-      [-2, '07:10', 'symptom', '수면', '5시간', { tags: ['수면'] }],
+      [-2, '07:10', 'sleep', '수면', '5시간', { tags: ['수면'] }],
       [-1, '02:10', 'symptom', '불면', '새벽까지 뒤척', { tags: ['불면', '수면'], intensity: '보통' }],
-      [-1, '07:10', 'symptom', '수면', '4시간 40분', { tags: ['수면'] }],
+      [-1, '07:10', 'sleep', '수면', '4시간 40분', { tags: ['수면'] }],
       [-1, '08:10', 'med', '소청룡탕', '6일째', { tags: ['한약'] }],
       [-1, '08:40', 'symptom', '눈 가려움', '눈을 자꾸 비빔', { tags: ['눈가려움', '알레르기'], intensity: '보통' }],
       [-1, '13:30', 'symptom', '졸림', '낮잠 3시간', { tags: ['졸림', '과다수면'], intensity: '심함' }],
@@ -321,7 +441,13 @@ window.HL = window.HL || {};
       [0, '10:05', 'symptom', '콧물', '맑은 콧물', { tags: ['콧물', '비염'], intensity: '약함' }],
       [0, '14:50', 'caffeine', '디카페인 라떼', '1잔', { tags: ['카페인', '디카페인', '1잔'] }],
       [0, '19:20', 'exercise', '순환운동', '25분', { tags: ['운동', '유산소'], intensity: '보통' }],
-      [0, '07:05', 'symptom', '수면', '6시간 20분', { tags: ['수면'] }]
+      [0, '07:05', 'sleep', '수면', '6시간 20분', { tags: ['수면'] }],
+
+      /* 체중 · 인바디 (아침 공복 측정) */
+      [-40, '07:20', 'weight', '체중', '', { weight: 54.6, muscle: 20.2, fatPct: 27.1, fatMass: 14.8, visceral: 5 }],
+      [-27, '07:15', 'weight', '인바디', '', { weight: 54.1, muscle: 20.4, fatPct: 26.8, fatMass: 14.5, visceral: 5 }],
+      [-14, '07:10', 'weight', '인바디', '', { weight: 53.5, muscle: 20.6, fatPct: 25.9, fatMass: 13.9, visceral: 4 }],
+      [-2, '07:15', 'weight', '인바디', '', { weight: 52.4, muscle: 20.9, fatPct: 24.5, fatMass: 12.8, visceral: 4 }]
     ];
     const entries = RAW.map(r => {
       const e = {
@@ -330,6 +456,15 @@ window.HL = window.HL || {};
         intensity: (r[5] && r[5].intensity) || '', src: 'sample'
       };
       if (r[2] === 'bp') { e.sys = r[5].sys; e.dia = r[5].dia; e.pulse = r[5].pulse; }
+      if (r[2] === 'sleep') {
+        e.hours = HL.hoursFromText(e.detail);
+        if (r[5] && r[5].wakes != null) e.wakes = r[5].wakes;
+        if (r[5] && r[5].quality) e.quality = r[5].quality;
+      }
+      if (r[2] === 'weight') {
+        e.weight = r[5].weight; e.muscle = r[5].muscle; e.fatPct = r[5].fatPct;
+        e.fatMass = r[5].fatMass; e.visceral = r[5].visceral;
+      }
       if (r[5] && r[5].rx) e.rx = r[5].rx;
       if (r[5] && r[5].cost) e.cost = r[5].cost;
       if (r[5] && r[5].next) e.next = r[5].next;
@@ -355,10 +490,32 @@ window.HL = window.HL || {};
       ]
     };
     return {
-      v: 1, name: HL.state.name || '오늘몸', entries,
+      v: 2, name: HL.state.name || '오늘몸', entries,
       supp: { sets: [{ from: D(-40), items }] },
-      suppLog, cycle, seeded: true
+      suppLog, cycle, seeded: true,
+      checkups: HL.SAMPLE_CHECKUPS ? HL.SAMPLE_CHECKUPS() : [],
+      files: []
     };
+  };
+
+  /* 건강검진 샘플 (2024 · 2025) */
+  HL.SAMPLE_CHECKUPS = function () {
+    return [
+      {
+        id: 'sample-ck-2024', year: 2024, date: '2024-11-14', src: 'sample',
+        verdict: '정상', memo: '특이 소견 없음 · 건강검진 결과 정상',
+        items: { height: 163.2, weight: 56.8, bmi: 21.3, waist: 74, sbp: 108, dbp: 68,
+          glucose: 88, hba1c: 5.3, chol: 188, hdl: 64, ldl: 103, tg: 84,
+          ast: 18, alt: 14, ggt: 16, hgb: 13.4, cr: 0.68, egfr: 104 }
+      },
+      {
+        id: 'sample-ck-2025', year: 2025, date: '2025-11-20', src: 'sample',
+        verdict: '경계', memo: '공복혈당 96 · 총콜레스테롤 199 경계 — 6개월 뒤 재검',
+        items: { height: 163.1, weight: 55.2, bmi: 20.8, waist: 71, sbp: 112, dbp: 70,
+          glucose: 96, hba1c: 5.4, chol: 199, hdl: 61, ldl: 112, tg: 96,
+          ast: 22, alt: 19, ggt: 21, hgb: 13.0, cr: 0.71, egfr: 101 }
+      }
+    ];
   };
 
   HL.loadSample = function (silent) {
@@ -368,17 +525,23 @@ window.HL = window.HL || {};
     s.newIds = [];
     s.detail = null;
     s.hq = '';
+    s.files = HL.state.files || [];
     HL.state = s;
     HL.save(true);
     if (!silent && HL.renderAll) HL.renderAll();
   };
 
   HL.clearSample = function () {
+    const ids = (HL.state.files || []).map(f => f.id);
     HL.state.entries = [];
     HL.state.suppLog = {};
     HL.state.cycle.periods = [];
+    HL.state.checkups = [];
+    HL.state.files = [];
     HL.state.seeded = false;
     HL.save(true);
+    if (HL.idb && ids.length) ids.forEach(id => HL.idb.del(id).catch(() => {}));
     if (HL.renderAll) HL.renderAll();
+    if (HL.renderCheckup) HL.renderCheckup();
   };
 })(window.HL);

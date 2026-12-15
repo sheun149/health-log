@@ -140,13 +140,10 @@
 
   function sleepPatterns() {
     const out = [];
-    const nights = entries().filter(e => e.cat === 'symptom' && e.name === '수면' && e.detail);
+    const nights = HL.sleepNights();
     if (nights.length < 3) return out;
     const hours = {};
-    nights.forEach(e => {
-      const m = String(e.detail).match(/(\d+)\s*시간(?:\s*(\d+)\s*분)?/);
-      if (m) hours[e.date] = +m[1] + (+(m[2] || 0)) / 60;
-    });
+    nights.forEach(e => { hours[e.date] = HL.sleepHours(e); });
     ['유독 피로', '졸림'].forEach(name => {
       const days = symptomDays(name);
       if (days.length < 2) return;
@@ -155,13 +152,13 @@
         const prev = hours[HL.addDays(d, -1)] != null ? hours[HL.addDays(d, -1)] : hours[d];
         if (prev == null) return;
         measured++;
-        if (prev < 6.5) short++;
+        if (prev < HL.SLEEP_SHORT_H) short++;
       });
       if (measured >= 2 && short / measured >= 0.6) {
         out.push({
-          kind: 'sleep', cls: 'p-pink', title: '잠이 짧은 다음 날 ' + name,
+          kind: 'sleep', cls: 'p-blue', title: '잠이 짧은 다음 날 ' + name,
           pct: pct(short, measured), frac: short + '/' + measured,
-          desc: '‘' + name + '’ 기록이 있던 날 중 수면을 함께 적은 ' + measured + '일 가운데 ' + short + '일은 잠이 6시간 30분보다 짧았어요.',
+          desc: '‘' + name + '’ 기록이 있던 날 중 수면을 함께 적은 ' + measured + '일 가운데 ' + short + '일은 전날 잠이 6시간보다 짧았어요.',
           strength: short
         });
       }
@@ -208,6 +205,26 @@
         cat: 'bp', label: '혈압', items: [{
           type: 'bp', key: 'bp', cat: 'bp', label: '혈압', count: bps.length, unit: '회',
           sub: '최근 ' + last.sys + '/' + last.dia
+        }]
+      });
+    }
+    const wts = HL.weightEntries();
+    if (wts.length) {
+      const last = wts.filter(e => e.weight != null).slice(-1)[0];
+      groups.push({
+        cat: 'weight', label: '체중 · 인바디', items: [{
+          type: 'weight', key: 'weight', cat: 'weight', label: '체중·인바디', count: wts.length, unit: '회',
+          sub: last ? last.weight + 'kg' : '', mini: last ? last.weight + 'kg' : ''
+        }]
+      });
+    }
+    const nights = HL.sleepNights();
+    if (entries().some(e => e.cat === 'sleep')) {
+      const avg = nights.length ? nights.reduce((a, e) => a + HL.sleepHours(e), 0) / nights.length : null;
+      groups.push({
+        cat: 'sleep', label: '수면', items: [{
+          type: 'sleep', key: 'sleep', cat: 'sleep', label: '수면', count: nights.length, unit: '일',
+          sub: avg != null ? '평균 ' + HL.fmtHoursShort(avg) : '', mini: avg != null ? HL.fmtHoursShort(avg) : ''
         }]
       });
     }
@@ -349,6 +366,25 @@
         '<div class="dl-val">' + (e.pulse ? '♥ ' + e.pulse : '') + '</div></div>';
     }).join('');
 
+    /* 수면과의 겹침 (전날 잠이 6시간 미만인 날 vs 그 외) */
+    const withSleep = list.map(e => ({ e, h: (function () {
+      const s = HL.sleepBefore(e.date);
+      return s ? HL.sleepHours(s) : null;
+    })() })).filter(x => x.h != null);
+    const shortSet = withSleep.filter(x => x.h < HL.SLEEP_SHORT_H);
+    const restSet = withSleep.filter(x => x.h >= HL.SLEEP_SHORT_H);
+    const avgOf = arr => arr.length ? Math.round(arr.reduce((a, x) => a + x.e.sys, 0) / arr.length) + ' / ' + Math.round(arr.reduce((a, x) => a + x.e.dia, 0) / arr.length) : '-';
+    const sleepLink = (shortSet.length >= 2 && restSet.length >= 2)
+      ? '<section class="card lnk" style="--c:' + HL.CAT.sleep.color + '"><h3>전날 수면과 겹쳐 보기 <span class="n">' + withSleep.length + '회</span></h3>' +
+        '<div class="lnk-row"><span class="lnk-k">전날 수면 6시간 미만</span>' +
+        '<span class="lnk-bar"><i style="width:' + Math.round(shortSet.length / withSleep.length * 100) + '%"></i></span>' +
+        '<span class="lnk-v">' + shortSet.length + '회 · ' + avgOf(shortSet) + '</span></div>' +
+        '<div class="lnk-row"><span class="lnk-k">전날 수면 6시간 이상</span>' +
+        '<span class="lnk-bar"><i style="width:' + Math.round(restSet.length / withSleep.length * 100) + '%"></i></span>' +
+        '<span class="lnk-v">' + restSet.length + '회 · ' + avgOf(restSet) + '</span></div>' +
+        '<p class="lnk-note">잠이 짧았던 다음 날 혈압 평균과 그 외 날의 평균을 실제 기록으로 비교한 값이에요.</p></section>'
+      : '';
+
     return backRow() +
       '<section class="card dtop" style="--c:' + HL.CAT.bp.color + ';--t:' + HL.CAT.bp.tint + ';--d:' + HL.CAT.bp.deep + '">' +
       '<span class="dtop-eyebrow"><i></i>혈압 몰아보기</span>' +
@@ -363,7 +399,215 @@
       bpChart(list) + '</div>' +
       '<div class="dsub" style="margin-top:9px">최근 30일 평균 <b style="color:#A5372F">' + avg30 + '</b> · 맥박 ' + (list[list.length - 1].pulse || '-') + '</div>' +
       '</section>' +
+      sleepLink +
       '<section class="card dlist"><div class="dsec-title">전체 기록 ' + list.length + '회</div>' + rows + '</section>';
+  }
+
+  /* ---------------- 체중 · 인바디 몰아보기 ---------------- */
+  function numList(list, key) {
+    return list.filter(e => e[key] != null && isFinite(e[key])).map(e => ({ e, v: +e[key] }));
+  }
+  function seriesStats(pts) {
+    if (!pts.length) return null;
+    const vs = pts.map(p => p.v);
+    const max = Math.max.apply(null, vs), min = Math.min.apply(null, vs);
+    return {
+      n: pts.length, avg: vs.reduce((a, b) => a + b, 0) / vs.length,
+      max, min, maxAt: pts[vs.indexOf(max)].e, minAt: pts[vs.indexOf(min)].e,
+      first: pts[0], last: pts[pts.length - 1],
+      delta: Math.round((pts[pts.length - 1].v - pts[0].v) * 10) / 10
+    };
+  }
+  const signed = (v, digits) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(Math.round(v * Math.pow(10, digits || 1)) / Math.pow(10, digits || 1));
+
+  /* 세 계열을 각자의 범위로 정규화해 한 화면에 */
+  function weightLine(pts) {
+    if (pts.length < 2) {
+      return '<div class="chart-empty" style="font-size:10px;color:#B5B1BC;font-weight:600;padding:10px 0">기록이 2번 이상 쌓이면 추이가 그려져요</div>';
+    }
+    const W = 330, H = 116, pl = 26, pr = 8, pt = 10, pb = 18;
+    const vs = pts.map(p => p.v);
+    let lo = Math.min.apply(null, vs) - 0.6, hi = Math.max.apply(null, vs) + 0.6;
+    const X = i => pl + (W - pl - pr) * (i / (pts.length - 1));
+    const Y = v => pt + (H - pt - pb) * (1 - (v - lo) / (hi - lo));
+    let g = '';
+    [0, .5, 1].forEach(f => {
+      const v = Math.round((lo + (hi - lo) * f) * 10) / 10;
+      g += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="#EFEDE9" stroke-width="1"/>' +
+        '<text class="axis" x="' + (pl - 4) + '" y="' + (Y(v) + 2.5).toFixed(1) + '" text-anchor="end">' + v + '</text>';
+    });
+    const path = pts.map((p, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(p.v).toFixed(1)).join(' ');
+    const area = path + ' L' + X(pts.length - 1).toFixed(1) + ' ' + (H - pb) + ' L' + X(0).toFixed(1) + ' ' + (H - pb) + ' Z';
+    const dots = pts.map((p, i) => '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(p.v).toFixed(1) + '" r="' + (i === pts.length - 1 ? 3.2 : 2.1) + '" fill="#5B5FD6"/>').join('');
+    return '<div class="chart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="체중 추이">' + g +
+      '<path d="' + area + '" fill="#5B5FD6" fill-opacity=".07"/>' +
+      '<path d="' + path + '" fill="none" stroke="#5B5FD6" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>' + dots +
+      '<text class="lbl" x="' + pl + '" y="' + (H - 4) + '">' + HL.md(pts[0].e.date) + '</text>' +
+      '<text class="lbl" x="' + (W - pr) + '" y="' + (H - 4) + '" text-anchor="end">' + HL.md(pts[pts.length - 1].e.date) + '</text>' +
+      '</svg></div>';
+  }
+
+  /* 보조 지표: 작은 스파크라인 + 처음·최근 값 */
+  function miniTrend(pts, color, unit) {
+    if (!pts.length) return '';
+    const W = 92, H = 24, pad = 3;
+    const vs = pts.map(p => p.v);
+    let lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs);
+    if (hi === lo) { hi = lo + 1; lo -= 1; }
+    const X = i => pad + (W - pad * 2) * (pts.length === 1 ? .5 : i / (pts.length - 1));
+    const Y = v => pad + (H - pad * 2) * (1 - (v - lo) / (hi - lo));
+    const d = pts.map((p, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(p.v).toFixed(1)).join(' ');
+    const first = pts[0].v, last = pts[pts.length - 1].v;
+    return '<div class="mini-trend" style="--c:' + color + '">' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true"><path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<circle cx="' + X(pts.length - 1).toFixed(1) + '" cy="' + Y(last).toFixed(1) + '" r="2.4" fill="' + color + '"/></svg>' +
+      '<span class="mt-v"><b>' + last + unit + '</b><small>' + signed(last - first) + ' (처음 ' + first + unit + ')</small></span></div>';
+  }
+
+  function weightDetail() {
+    const C = HL.CAT.weight;
+    const list = HL.weightEntries();
+    const head = backRow() +
+      '<section class="card dtop" style="--c:' + C.color + ';--t:' + C.tint + ';--d:' + C.deep + '">' +
+      '<span class="dtop-eyebrow"><i></i>체중 · 인바디 몰아보기</span>';
+    if (!list.length) {
+      return head + '<h2>체중 · 인바디</h2><div class="dsub">아직 기록이 없어요. `체중 52.4`처럼 한 줄로 남겨 보세요.</div></section>';
+    }
+    const w = seriesStats(numList(list, 'weight'));
+    const f = seriesStats(numList(list, 'fatPct'));
+    const m = seriesStats(numList(list, 'muscle'));
+    const lastE = list[list.length - 1];
+    const lastW = w ? w.last.v : null;
+    const rows = list.slice().reverse().map(e => {
+      const bits = [];
+      if (e.muscle != null) bits.push('골격근 ' + e.muscle + 'kg');
+      if (e.fatPct != null) bits.push('체지방 ' + e.fatPct + '%');
+      if (e.fatMass != null) bits.push('체지방량 ' + e.fatMass + 'kg');
+      if (e.visceral != null) bits.push('내장지방 ' + e.visceral);
+      if (e.memo) bits.push(e.memo);
+      return '<div class="dlrow wrow' + (e.photo ? '' : ' nophoto') + '" data-entry-id="' + e.id + '">' +
+        (e.photo
+          ? '<button class="wthumb" type="button" data-file="' + esc(e.photo.id) + '" data-thumb="' + esc(e.photo.id) + '" aria-label="인바디 결과지 열기"></button>'
+          : '') +
+        '<div class="dl-when"><b>' + HL.md(e.date) + '</b> ' + esc(e.time || '') + '</div>' +
+        '<div class="dl-what"><div class="nm">' + (e.weight != null ? e.weight + '<small>kg</small>' : '인바디') + '</div>' +
+        '<div class="mt">' + bits.map(esc).join(' · ') + '</div></div>' +
+        '<div class="dl-val">' + (e.fatPct != null ? e.fatPct + '<small>%</small>' : '·') + '</div></div>';
+    }).join('');
+
+    return head +
+      '<h2>체중 <span class="unit">' + list.length + '회 측정</span></h2>' +
+      '<div class="dsub">최근 ' + HL.md(lastE.date) + ' ' + esc(lastE.time || '') + (lastW != null ? ' · ' + lastW + 'kg' : '') + '</div>' +
+      '<div class="stats four">' +
+      '<div class="stat"><b>' + (lastW != null ? lastW : '-') + '<small>kg</small></b><span>최근 체중</span></div>' +
+      '<div class="stat"><b>' + (w ? w.avg.toFixed(1) : '-') + '<small>kg</small></b><span>평균</span></div>' +
+      '<div class="stat"><b>' + (w ? w.max : '-') + '<small>kg</small></b><span>최고 ' + (w ? HL.md(w.maxAt.date) : '') + '</span></div>' +
+      '<div class="stat"><b>' + (w ? w.min : '-') + '<small>kg</small></b><span>최저 ' + (w ? HL.md(w.minAt.date) : '') + '</span></div>' +
+      '</div>' +
+      '<div class="wdelta">' +
+      (w ? '<span class="wd"><b>체중 ' + signed(w.delta) + 'kg</b> ' + HL.md(w.first.e.date) + ' → ' + HL.md(w.last.e.date) + '</span>' : '') +
+      (f ? '<span class="wd"><b>체지방률 ' + signed(f.delta) + '%</b> 평균 ' + f.avg.toFixed(1) + '%</span>' : '') +
+      (m ? '<span class="wd"><b>골격근 ' + signed(m.delta) + 'kg</b> 평균 ' + m.avg.toFixed(1) + 'kg</span>' : '') +
+      '</div>' +
+      '<div class="chart-wrap"><div class="chart-head"><span>체중 추이</span><span class="k"><i>kg · 최근 ' + Math.min(20, list.length) + '회</i></span></div>' +
+      weightLine(numList(list, 'weight').slice(-20)) +
+      '</div>' +
+      ((f || m) ? '<div class="mini-trends">' +
+        (((f ? numList(list, 'fatPct') : null)) ? '<div class="mt-row"><span class="mt-k">체지방률</span>' + miniTrend(numList(list, 'fatPct'), '#D98A4A', '%') + '</div>' : '') +
+        (((m ? numList(list, 'muscle') : null)) ? '<div class="mt-row"><span class="mt-k">골격근량</span>' + miniTrend(numList(list, 'muscle'), '#2E9C87', 'kg') + '</div>' : '') +
+        '</div>' : '') +
+      '</section>' +
+      '<section class="card dlist wlist"><div class="dsec-title">전체 기록 ' + list.length + '회 · 최근 순</div>' + rows + '</section>';
+  }
+
+  /* ---------------- 수면 몰아보기 ---------------- */
+  function sleepChart(nights) {
+    const pts = nights.slice(-16);
+    if (pts.length < 2) {
+      return '<div class="chart-empty" style="font-size:10px;color:#B5B1BC;font-weight:600;padding:10px 0">기록이 2번 이상 쌓이면 추이가 그려져요</div>';
+    }
+    const W = 330, H = 112, pl = 22, pr = 6, pt = 10, pb = 18;
+    const vs = pts.map(e => HL.sleepHours(e));
+    const hi = Math.max(9, Math.ceil(Math.max.apply(null, vs)) + .5);
+    const Y = v => pt + (H - pt - pb) * (1 - v / hi);
+    const bw = (W - pl - pr) / pts.length;
+    let g = '';
+    [0, 3, 6, 9].forEach(v => {
+      if (v > hi) return;
+      const y = Y(v).toFixed(1);
+      g += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y + '" y2="' + y + '" stroke="' + (v === 6 ? '#C9CBDD' : '#EFEDE9') + '" stroke-width="1"' + (v === 6 ? ' stroke-dasharray="3 3"' : '') + '/>' +
+        '<text class="axis" x="' + (pl - 4) + '" y="' + (Y(v) + 2.5).toFixed(1) + '" text-anchor="end">' + v + '</text>';
+    });
+    let bars = '';
+    pts.forEach((e, i) => {
+      const v = HL.sleepHours(e);
+      const x = pl + bw * i + bw * .18;
+      const w = bw * .64;
+      const y = Y(v);
+      const short = v < HL.SLEEP_SHORT_H;
+      bars += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + Math.max(1, (H - pb) - y).toFixed(1) + '" rx="2" fill="' + (short ? '#B9A27A' : '#4F5D85') + '" fill-opacity=".9"/>';
+    });
+    return '<div class="chart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="수면 시간 추이">' + g + bars +
+      '<text class="lbl" x="' + pl + '" y="' + (H - 4) + '">' + HL.md(pts[0].date) + '</text>' +
+      '<text class="lbl" x="' + (W - pr) + '" y="' + (H - 4) + '" text-anchor="end">' + HL.md(pts[pts.length - 1].date) + '</text>' +
+      '</svg></div>';
+  }
+
+  function sleepDetail() {
+    const C = HL.CAT.sleep;
+    const all = entries().filter(e => e.cat === 'sleep').sort((a, b) => (a.date + (a.time || '')) < (b.date + (b.time || '')) ? -1 : 1);
+    const head = backRow() +
+      '<section class="card dtop" style="--c:' + C.color + ';--t:' + C.tint + ';--d:' + C.deep + '">' +
+      '<span class="dtop-eyebrow"><i></i>수면 몰아보기</span>';
+    if (!all.length) {
+      return head + '<h2>수면</h2><div class="dsub">아직 기록이 없어요. `어젯밤 6시간 30분 잤어`처럼 남겨 보세요.</div></section>';
+    }
+    const nights = HL.sleepNights();
+    const vs = nights.map(e => HL.sleepHours(e));
+    const avg = vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null;
+    const last7 = nights.filter(e => e.date >= HL.addDays(HL.today(), -6));
+    const avg7 = last7.length ? last7.reduce((a, e) => a + HL.sleepHours(e), 0) / last7.length : null;
+    const minE = nights.length ? nights.reduce((a, e) => HL.sleepHours(e) < HL.sleepHours(a) ? e : a) : null;
+    const maxE = nights.length ? nights.reduce((a, e) => HL.sleepHours(e) > HL.sleepHours(a) ? e : a) : null;
+    const shortN = vs.filter(v => v < HL.SLEEP_SHORT_H).length;
+    const quality = { '좋음': 0, '보통': 0, '설침': 0 };
+    let woke = 0, wokeN = 0;
+    all.forEach(e => {
+      if (e.quality && quality[e.quality] != null) quality[e.quality]++;
+      if (e.wakes != null) { woke += e.wakes; wokeN++; }
+    });
+    const rows = all.slice().reverse().map(e => {
+      const h = HL.sleepHours(e);
+      const bits = [];
+      if (e.wakes != null) bits.push('깬 ' + e.wakes + '번');
+      if (e.quality) bits.push(e.quality);
+      if (e.memo) bits.push(e.memo);
+      const short = h != null && h < HL.SLEEP_SHORT_H;
+      return '<div class="dlrow srow" data-entry-id="' + e.id + '">' +
+        '<div class="dl-when"><b>' + HL.md(e.date) + '</b> ' + esc(e.time || '') + '</div>' +
+        '<div class="dl-what"><div class="nm">' + esc(HL.fmtHours(h)) + '</div>' +
+        '<div class="mt">' + (bits.length ? bits.map(esc).join(' · ') : '수면 기록') + '</div></div>' +
+        '<div class="dl-val"' + (short ? ' style="color:#B08A3E"' : '') + '>' + (h != null ? HL.fmtHoursShort(h) : '·') + '</div></div>';
+    }).join('');
+
+    return head +
+      '<h2>수면 <span class="unit">' + all.length + '일 기록</span></h2>' +
+      '<div class="dsub">최근 ' + (nights.length ? HL.md(nights[nights.length - 1].date) : '-') + ' · 6시간 미만 ' + shortN + '일</div>' +
+      '<div class="stats four">' +
+      '<div class="stat"><b>' + (avg7 != null ? HL.fmtHoursShort(avg7) : '-') + '</b><span>최근 7일 평균</span></div>' +
+      '<div class="stat"><b>' + (avg != null ? HL.fmtHoursShort(avg) : '-') + '</b><span>전체 평균</span></div>' +
+      '<div class="stat"><b>' + (minE ? HL.fmtHoursShort(HL.sleepHours(minE)) : '-') + '</b><span>최단 ' + (minE ? HL.md(minE.date) : '') + '</span></div>' +
+      '<div class="stat"><b>' + (maxE ? HL.fmtHoursShort(HL.sleepHours(maxE)) : '-') + '</b><span>최장 ' + (maxE ? HL.md(maxE.date) : '') + '</span></div>' +
+      '</div>' +
+      '<div class="chart-wrap"><div class="chart-head"><span>수면 시간 추이</span><span class="k"><i>점선 6시간</i></span></div>' +
+      sleepChart(nights) + '</div>' +
+      '<div class="wdelta">' +
+      '<span class="wd"><b>6시간 미만 ' + shortN + '일</b> 전체 ' + (vs.length || 0) + '일 중</span>' +
+      (wokeN ? '<span class="wd"><b>깬 횟수</b> 하루 평균 ' + (Math.round((woke / wokeN) * 10) / 10) + '번</span>' : '') +
+      ((quality['좋음'] + quality['보통'] + quality['설침']) ? '<span class="wd"><b>수면 질</b> 좋음 ' + quality['좋음'] + ' · 보통 ' + quality['보통'] + ' · 설침 ' + quality['설침'] + '</span>' : '') +
+      '</div>' +
+      '</section>' +
+      '<section class="card dlist"><div class="dsec-title">전체 기록 ' + all.length + '일 · 최근 순</div>' + rows + '</section>';
   }
 
   function symptomDetail(name) {
@@ -384,19 +628,17 @@
     const bpSame = entries().filter(e => e.cat === 'bp' && days.indexOf(e.date) !== -1);
     const bpAvg = bpSame.length ? Math.round(bpSame.reduce((a, e) => a + e.sys, 0) / bpSame.length) + ' / ' + Math.round(bpSame.reduce((a, e) => a + e.dia, 0) / bpSame.length) : null;
     const sleepPrev = days.map(d => {
-      const s = entries().filter(e => e.date === HL.addDays(d, -1) && e.name === '수면').slice(-1)[0];
-      if (!s) return null;
-      const m = String(s.detail).match(/(\d+)\s*시간(?:\s*(\d+)\s*분)?/);
-      return m ? +m[1] + (+(m[2] || 0)) / 60 : null;
+      const s = HL.sleepBefore(d);
+      return s ? HL.sleepHours(s) : null;
     }).filter(v => v != null);
-    const shortNights = sleepPrev.filter(v => v < 6.5).length;
+    const shortNights = sleepPrev.filter(v => v < HL.SLEEP_SHORT_H).length;
+    const sleepAvg = sleepPrev.length ? sleepPrev.reduce((a, b) => a + b, 0) / sleepPrev.length : null;
 
     const lnkRows = [];
     if (HL.periods().length) lnkRows.push(['생리 전후', inPeriod + ' / ' + days.length + '일', days.length ? Math.round(inPeriod / days.length * 100) : 0]);
     if (caffPrev) lnkRows.push(['전날 카페인', caffPrev + ' / ' + days.length + '일', Math.round(caffPrev / days.length * 100)]);
     if (nightPrev) lnkRows.push(['전날 야식', nightPrev + ' / ' + days.length + '일', Math.round(nightPrev / days.length * 100)]);
     if (sleepPrev.length) lnkRows.push(['전날 수면 6시간↓', shortNights + ' / ' + sleepPrev.length + '일', Math.round(shortNights / sleepPrev.length * 100)]);
-
     const rows = list.slice().reverse().map(e => {
       const pi = HL.periodInfo(e.date);
       const bits = [e.intensity, e.detail];
@@ -413,10 +655,11 @@
       '<span class="dtop-eyebrow"><i></i>증상 · 컨디션 몰아보기</span>' +
       '<h2>' + esc(name) + ' <span class="unit">' + days.length + '일 기록</span></h2>' +
       '<div class="dsub">총 ' + list.length + '회 · 최근 ' + (days.length ? HL.md(days[days.length - 1]) : '-') + ' · 최근 30일 ' + last30 + '일</div>' +
-      '<div class="stats">' +
+      '<div class="stats four">' +
       '<div class="stat"><b>' + days.length + '<small>일</small></b><span>기록한 날</span></div>' +
       '<div class="stat"><b>' + (inPeriod || 0) + '<small>일</small></b><span>생리 전후</span></div>' +
       '<div class="stat"><b>' + (bpAvg || '-') + '</b><span>그날 혈압 평균</span></div>' +
+      '<div class="stat"><b>' + (sleepAvg != null ? HL.fmtHoursShort(sleepAvg) : '-') + '</b><span>전날 수면 평균</span></div>' +
       '</div>' +
       '<div class="chart-wrap"><div class="chart-head"><span>월별 발생</span><span class="k"><i>발생일</i></span></div>' +
       monthBars(mSeries, color) + '</div>' +
@@ -520,7 +763,9 @@
     if (HL.state.detail) {
       ov.hidden = true; det.hidden = false;
       const d = HL.state.detail;
-      det.innerHTML = d.type === 'bp' ? bpDetail() : d.type === 'symptom' ? symptomDetail(d.key) : catDetail(d.cat, d.key);
+      det.innerHTML = d.type === 'bp' ? bpDetail() : d.type === 'symptom' ? symptomDetail(d.key)
+        : d.type === 'weight' ? weightDetail() : d.type === 'sleep' ? sleepDetail() : catDetail(d.cat, d.key);
+      if (HL.hydrateThumbs) HL.hydrateThumbs(det);
       return;
     }
     ov.hidden = false; det.hidden = true;

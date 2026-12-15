@@ -17,10 +17,15 @@
     if (action) $('#toastAct').addEventListener('click', () => { t.hidden = true; action.fn(); });
   };
 
-  const snapshot = () => JSON.stringify({ entries: HL.state.entries, suppLog: HL.state.suppLog, cycle: HL.state.cycle });
+  const snapshot = () => JSON.stringify({
+    entries: HL.state.entries, suppLog: HL.state.suppLog, cycle: HL.state.cycle,
+    checkups: HL.state.checkups || [], files: HL.state.files || []
+  });
   const restore = snap => {
     const s = JSON.parse(snap);
     HL.state.entries = s.entries; HL.state.suppLog = s.suppLog; HL.state.cycle = s.cycle;
+    if (s.checkups) HL.state.checkups = s.checkups;
+    if (s.files) HL.state.files = s.files;
     HL.save(true); HL.renderAll();
   };
 
@@ -31,14 +36,15 @@
     document.body.style.overflow = 'hidden';
   };
   HL.closeSheets = function () {
-    ['entrySheet', 'doctorSheet', 'settingsSheet'].forEach(id => { const el = $('#' + id); if (el) el.hidden = true; });
+    ['entrySheet', 'doctorSheet', 'settingsSheet', 'ckSheet', 'ckJsonSheet'].forEach(id => { const el = $('#' + id); if (el) el.hidden = true; });
     $('#backdrop').hidden = true;
     document.body.style.overflow = '';
   };
 
   /* ---------------- 직접 입력 ---------------- */
-  const CAT_ORDER = ['symptom', 'bp', 'exercise', 'food', 'caffeine', 'med', 'hospital'];
+  const CAT_ORDER = ['bp', 'weight', 'sleep', 'symptom', 'exercise', 'food', 'caffeine', 'med', 'hospital'];
   let draft = null;
+  let draftPhotoUrl = null;
 
   function presetsFor(cat) {
     return cat === 'symptom' ? HL.SYMPTOM_PRESET
@@ -46,7 +52,29 @@
       : cat === 'food' ? HL.FOOD_PRESET
       : cat === 'caffeine' ? HL.CAFFEINE_PRESET
       : cat === 'med' ? HL.MED_PRESET
+      : cat === 'weight' ? HL.WEIGHT_PRESET
+      : cat === 'sleep' ? HL.SLEEP_PRESET
       : cat === 'hospital' ? HL.HOSPITAL_PRESET : [];
+  }
+
+  function photoPreview() {
+    const box = $('#wPhotoPrev');
+    if (!box) return;
+    if (draftPhotoUrl) { URL.revokeObjectURL(draftPhotoUrl); draftPhotoUrl = null; }
+    if (draft && draft.photo && draft.photo.id) {
+      box.hidden = false;
+      box.innerHTML = '<span class="wp-load">사진 불러오는 중…</span>';
+      HL.idb.urlOf(draft.photo.id).then(res => {
+        draftPhotoUrl = res.url;
+        box.innerHTML = '<img src="' + res.url + '" alt="인바디 결과지 미리보기" />' +
+          '<button class="wp-del" type="button" data-photo-del aria-label="사진 빼기">✕</button>';
+      }).catch(() => {
+        box.innerHTML = '<span class="wp-load">사진을 열지 못했어요 (다시 첨부해 주세요)</span>';
+      });
+    } else {
+      box.hidden = true;
+      box.innerHTML = '';
+    }
   }
 
   function paintEntryForm() {
@@ -57,8 +85,11 @@
     }).join('');
 
     const cat = draft.cat;
-    $('#nameField').hidden = cat === 'bp';
+    const fixedName = cat === 'weight' || cat === 'sleep' || cat === 'bp';
+    $('#nameField').hidden = fixedName;
     $('#bpFields').hidden = cat !== 'bp';
+    $('#weightFields').hidden = cat !== 'weight';
+    $('#sleepFields').hidden = cat !== 'sleep';
     $('#intensityField').hidden = !(cat === 'symptom' || cat === 'exercise');
     $('#foodField').hidden = cat !== 'food';
     $('#hospFields').hidden = cat !== 'hospital';
@@ -71,6 +102,8 @@
 
     document.querySelectorAll('#fIntensity button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.intensity || '보통')));
     document.querySelectorAll('#fFood button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.food || '야식')));
+    document.querySelectorAll('#fQuality button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.quality || '보통')));
+    photoPreview();
   }
 
   HL.openEntry = function (opt) {
@@ -78,19 +111,29 @@
     if (opt.id) {
       const e = HL.state.entries.find(x => x.id === opt.id);
       if (!e) return;
+      const h = HL.sleepHours(e);
       draft = {
         id: e.id, cat: e.cat, date: e.date, time: e.time || HL.nowTime(),
         name: e.name || '', intensity: e.intensity || '보통', food: e.cat === 'food' ? (/야식/.test(e.detail || '') ? '야식' : '식사') : '야식',
         sys: e.sys || '', dia: e.dia || '', pulse: e.pulse || '',
         rx: e.rx || '', cost: e.cost || '', next: e.next || '', memo: e.memo || '',
-        detail: e.detail || '', tags: (e.tags || []).slice(), origName: e.name || ''
+        detail: e.detail || '', tags: (e.tags || []).slice(), origName: e.name || '',
+        weight: e.weight != null ? e.weight : '', muscle: e.muscle != null ? e.muscle : '',
+        fatPct: e.fatPct != null ? e.fatPct : '', fatMass: e.fatMass != null ? e.fatMass : '',
+        visceral: e.visceral != null ? e.visceral : '',
+        hours: e.cat === 'sleep' && h != null ? Math.floor(h) : '',
+        mins: e.cat === 'sleep' && h != null ? Math.round((h - Math.floor(h)) * 60) : '',
+        wakes: e.wakes != null ? e.wakes : '', quality: e.quality || '보통',
+        photo: e.photo ? Object.assign({}, e.photo) : null, photoDirty: false
       };
       $('#entryTitle').textContent = '기록 수정';
       $('#entryDel').hidden = false;
     } else {
       draft = {
         id: null, cat: opt.cat || 'symptom', date: opt.date || HL.state.selected || HL.today(), time: opt.time || HL.nowTime(),
-        name: '', intensity: '보통', food: '야식', sys: '', dia: '', pulse: '', rx: '', cost: '', next: '', memo: '', detail: '', tags: []
+        name: '', intensity: '보통', food: '야식', sys: '', dia: '', pulse: '', rx: '', cost: '', next: '', memo: '', detail: '', tags: [],
+        weight: '', muscle: '', fatPct: '', fatMass: '', visceral: '',
+        hours: '', mins: '', wakes: '', quality: '보통', photo: null, photoDirty: false
       };
       $('#entryTitle').textContent = '기록 추가';
       $('#entryDel').hidden = true;
@@ -101,6 +144,10 @@
     $('#fSys').value = draft.sys; $('#fDia').value = draft.dia; $('#fPulse').value = draft.pulse;
     $('#fRx').value = draft.rx; $('#fCost').value = draft.cost; $('#fNext').value = draft.next;
     $('#fMemo').value = draft.memo;
+    $('#fWeight').value = draft.weight; $('#fMuscle').value = draft.muscle;
+    $('#fFatPct').value = draft.fatPct; $('#fFatMass').value = draft.fatMass;
+    $('#fVisceral').value = draft.visceral;
+    $('#fHours').value = draft.hours; $('#fMins').value = draft.mins; $('#fWakes').value = draft.wakes;
     paintEntryForm();
     HL.openSheet('entrySheet');
     $('#entrySheet').scrollTop = 0;
@@ -118,10 +165,22 @@
         return;
       }
       name = '';
+    } else if (cat === 'weight') {
+      name = '체중';
+    } else if (cat === 'sleep') {
+      name = '수면';
     } else if (!name) {
       HL.toast((cat === 'hospital' ? '병원명' : '항목') + '을 적어 주세요');
       $('#fName').focus();
       return;
+    }
+    if (cat === 'weight') {
+      const w = parseFloat($('#fWeight').value);
+      if (!(w >= 25 && w <= 220)) { HL.toast('체중을 확인해 주세요 (예: 52.4kg)'); $('#fWeight').focus(); return; }
+    }
+    if (cat === 'sleep') {
+      const hh = parseFloat($('#fHours').value), mm = parseFloat($('#fMins').value) || 0;
+      if (!(hh >= 0 && hh <= 20) || (isNaN(hh) && !mm)) { HL.toast('수면 시간을 적어 주세요 (예: 6시간 30분)'); $('#fHours').focus(); return; }
     }
     const C = HL.CAT[cat];
     const e = {
@@ -138,11 +197,41 @@
       e.cost = $('#fCost').value ? +$('#fCost').value : 0;
       e.next = $('#fNext').value || '';
     }
+    if (cat === 'weight') {
+      const num = v => { const n = parseFloat(v); return isNaN(n) ? null : n; };
+      e.tags = ['체중', '인바디'];
+      e.weight = num($('#fWeight').value);
+      e.muscle = num($('#fMuscle').value);
+      e.fatPct = num($('#fFatPct').value);
+      e.fatMass = num($('#fFatMass').value);
+      e.visceral = num($('#fVisceral').value);
+      if (draft.photo && draft.photo.id) e.photo = { id: draft.photo.id, name: draft.photo.name || '', type: draft.photo.type || '', size: draft.photo.size || 0 };
+    }
+    if (cat === 'sleep') {
+      const hh = parseFloat($('#fHours').value) || 0, mm = parseFloat($('#fMins').value) || 0;
+      e.tags = ['수면'];
+      e.hours = Math.round((hh + mm / 60) * 100) / 100;
+      e.detail = HL.fmtHours(e.hours);
+      e.wakes = $('#fWakes').value === '' ? null : +$('#fWakes').value;
+      e.quality = (document.querySelector('#fQuality .is-on') || {}).getAttribute ? document.querySelector('#fQuality .is-on').getAttribute('data-v') : '보통';
+    }
+    let oldPhotoId = null;
     if (draft.id) {
       const i = HL.state.entries.findIndex(x => x.id === draft.id);
-      if (i !== -1) HL.state.entries[i] = e; else HL.state.entries.push(e);
+      if (i !== -1) {
+        oldPhotoId = HL.state.entries[i].photo ? HL.state.entries[i].photo.id : null;
+        HL.state.entries[i] = e;
+      } else HL.state.entries.push(e);
     } else {
       HL.state.entries.push(e);
+    }
+    if (draft.photoDirty && oldPhotoId && (!e.photo || e.photo.id !== oldPhotoId)) {
+      HL.idb.del(oldPhotoId).catch(() => {});
+      HL.state.files = (HL.state.files || []).filter(f => f.id !== oldPhotoId);
+    }
+    if (e.photo) {
+      HL.state.files = (HL.state.files || []).filter(f => f.id !== e.photo.id)
+        .concat([Object.assign({ year: null, src: 'photo', addedAt: Date.now() }, e.photo)]);
     }
     HL.state.month = date.slice(0, 7);
     HL.state.selected = date;
@@ -151,7 +240,8 @@
     HL.closeSheets();
     HL.renderAll();
     setTimeout(() => { HL.state.newIds = []; }, 2600);
-    HL.toast((draft.id ? '수정했어요 · ' : '기록했어요 · ') + HL.CAT[cat].short + ' ' + (cat === 'bp' ? sys + '/' + dia : name));
+    HL.toast((draft.id ? '수정했어요 · ' : '기록했어요 · ') + HL.CAT[cat].short + ' ' +
+      (cat === 'bp' ? sys + '/' + dia : cat === 'weight' ? e.weight + 'kg' : cat === 'sleep' ? HL.fmtHours(e.hours) : name));
   }
 
   function deleteEntry() {
@@ -188,6 +278,21 @@
         intensity: it.intensity || '', src: 'line', memo: ''
       };
       if (it.cat === 'bp') { e.sys = it.sys; e.dia = it.dia; if (it.pulse) e.pulse = it.pulse; e.tags = ['혈압']; }
+      if (it.cat === 'weight') {
+        e.tags = ['체중', '인바디'];
+        e.weight = it.weight != null ? it.weight : null;
+        e.muscle = it.muscle != null ? it.muscle : null;
+        e.fatPct = it.fatPct != null ? it.fatPct : null;
+        e.fatMass = it.fatMass != null ? it.fatMass : null;
+        e.visceral = it.visceral != null ? it.visceral : null;
+      }
+      if (it.cat === 'sleep') {
+        e.tags = ['수면'];
+        e.hours = it.hours != null ? it.hours : null;
+        e.detail = it.hours != null ? HL.fmtHours(it.hours) : (it.detail || '');
+        e.wakes = it.wakes != null ? it.wakes : null;
+        e.quality = it.quality || '';
+      }
       HL.state.entries.push(e); added.push(e);
     });
 
@@ -218,7 +323,10 @@
     HL.renderAll();
 
     const parts = [];
-    added.forEach(e => parts.push(HL.CAT[e.cat].short + ' ' + (e.cat === 'bp' ? e.sys + '/' + e.dia : e.name) + (e.cat === 'symptom' && e.intensity ? ' ' + e.intensity : '')));
+    added.forEach(e => parts.push(HL.CAT[e.cat].short + ' ' + (e.cat === 'bp' ? e.sys + '/' + e.dia
+      : e.cat === 'weight' ? (e.weight != null ? e.weight + 'kg' : '인바디')
+      : e.cat === 'sleep' ? HL.fmtHours(e.hours)
+      : e.name) + (e.cat === 'symptom' && e.intensity ? ' ' + e.intensity : '')));
     if (suppMsg) parts.push(suppMsg);
     if (perMsg) parts.push(perMsg);
     HL.toast(parts.join(' · '), { label: '되돌리기', fn: () => { restore(before); HL.toast('되돌렸어요'); } });
@@ -517,8 +625,8 @@
       '</div>' +
 
       '<div class="set-sec"><h3>앱 정보</h3>' +
-      '<p class="set-note" style="margin:0">' + esc(HL.state.name) + ' v1 · 기록 ' + HL.state.entries.length + '건 · 이 기기에 저장됨<br />' +
-      '혈압·증상·생활 기록과 생리 주기를 한 곳에 모아 진료 때 보여줄 수 있는 개인 기록 노트예요.</p></div>';
+      '<p class="set-note" style="margin:0">' + esc(HL.state.name) + ' v2 · 기록 ' + HL.state.entries.length + '건 · 검진 ' + (HL.state.checkups || []).length + '건 · 원본 ' + (HL.state.files || []).length + '개 · 이 기기에 저장됨<br />' +
+      '혈압·체중·인바디·수면·생활 기록·생리 주기·건강검진을 한 곳에 모아 진료 때 보여줄 수 있는 개인 기록 노트예요.</p></div>';
 
     bindSettings();
   }
@@ -588,7 +696,10 @@
           if (data.supp && Array.isArray(data.supp.sets)) HL.state.supp.sets = data.supp.sets;
           if (data.suppLog && typeof data.suppLog === 'object') HL.state.suppLog = data.suppLog;
           if (data.cycle) HL.state.cycle = Object.assign(HL.state.cycle, data.cycle);
+          if (Array.isArray(data.checkups)) HL.state.checkups = data.checkups;
+          if (Array.isArray(data.files)) HL.state.files = data.files;
           if (data.name) HL.state.name = String(data.name).slice(0, 12);
+          if (HL.migrate) HL.migrate(HL.state);
           HL.save(true); HL.renderAll(); renderSettings();
           HL.toast(data.entries.length + '건을 불러왔어요');
         } catch (e) {
@@ -617,9 +728,10 @@
 
   function exportJson() {
     const data = {
-      app: '오늘몸', version: 1, exportedAt: new Date().toISOString(),
+      app: '오늘몸', version: 2, exportedAt: new Date().toISOString(),
       name: HL.state.name, entries: HL.state.entries,
-      supp: HL.state.supp, suppLog: HL.state.suppLog, cycle: HL.state.cycle
+      supp: HL.state.supp, suppLog: HL.state.suppLog, cycle: HL.state.cycle,
+      checkups: HL.state.checkups || [], files: HL.state.files || []
     };
     const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -656,6 +768,33 @@
       document.querySelectorAll('#fFood button').forEach(x => x.classList.remove('is-on'));
       b.classList.add('is-on');
     }));
+    document.querySelectorAll('#fQuality button').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('#fQuality button').forEach(x => x.classList.remove('is-on'));
+      b.classList.add('is-on');
+    }));
+
+    /* 인바디 결과지 사진 (IndexedDB) */
+    const photoInput = $('#fPhoto');
+    if (photoInput) {
+      $('#wPhotoAdd').addEventListener('click', () => photoInput.click());
+      photoInput.addEventListener('change', ev => {
+        const f = ev.target.files && ev.target.files[0];
+        ev.target.value = '';
+        if (!f) return;
+        if (!/^image\//.test(f.type || '')) { HL.toast('사진 파일만 붙일 수 있어요'); return; }
+        HL.idb.addFile(f).then(rec => {
+          if (draft.photo && draft.photo.id && draft.photo.id !== rec.id) HL.idb.del(draft.photo.id).catch(() => {});
+          draft.photo = { id: rec.id, name: rec.name, type: rec.type, size: rec.size };
+          draft.photoDirty = true;
+          photoPreview();
+          HL.toast('사진을 붙였어요 · 저장하면 이 기기에만 보관돼요');
+        }).catch(() => HL.toast('사진을 저장하지 못했어요 · 이 브라우저에서 다시 시도해 주세요'));
+      });
+      $('#wPhotoPrev').addEventListener('click', ev => {
+        if (!ev.target.closest('[data-photo-del]')) return;
+        draft.photo = null; draft.photoDirty = true; photoPreview();
+      });
+    }
     $('#entrySave').addEventListener('click', saveEntry);
     $('#entryDel').addEventListener('click', deleteEntry);
     $('#entryClose').addEventListener('click', HL.closeSheets);
@@ -687,7 +826,9 @@
     $('#backdrop').addEventListener('click', HL.closeSheets);
     document.addEventListener('keydown', ev => {
       if (ev.key === 'Escape') {
-        if (!$('#entrySheet').hidden || !$('#doctorSheet').hidden || !$('#settingsSheet').hidden) HL.closeSheets();
+        const open = ['entrySheet', 'doctorSheet', 'settingsSheet', 'ckSheet', 'ckJsonSheet']
+          .some(id => { const el = $('#' + id); return el && !el.hidden; });
+        if (open) HL.closeSheets();
       }
     });
   };

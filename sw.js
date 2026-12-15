@@ -1,14 +1,16 @@
-/* 오늘몸 v1 — offline cache */
-const CACHE = 'healthlog-v6';
+/* 오늘몸 v2 — offline cache */
+const CACHE = 'healthlog-v7';
 const ASSETS = [
   './',
   './index.html',
   './app.css',
   './js/core.js',
+  './js/db.js',
   './js/parse.js',
   './js/calendar.js',
   './js/patterns.js',
   './js/sheets.js',
+  './js/checkup.js',
   './js/main.js',
   './manifest.webmanifest',
   './icon-192.png',
@@ -46,11 +48,17 @@ self.addEventListener('fetch', ev => {
     return;
   }
 
+  /* 캐시를 먼저 주되, 뒤에서 새 파일로 갱신 (버전 올린 앱이 바로 반영되게) */
   ev.respondWith(
-    caches.match(req).then(hit => hit || fetch(req).then(res => {
-      const copy = res.clone();
-      caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
-      return res;
-    }).catch(() => hit))
+    caches.match(req).then(hit => {
+      const net = fetch(req).then(res => {
+        if (res && (res.ok || res.type === 'opaque')) {
+          const copy = res.clone();
+          caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      }).catch(() => hit);
+      return hit || net;
+    })
   );
 });

@@ -11,6 +11,8 @@
 
   const PRESETS = [
     { t: '아침 혈압 118/76', l: '아침 혈압 118/76' },
+    { t: '체중 52.4', l: '체중 52.4kg' },
+    { t: '어젯밤 6시간 30분 잤어', l: '어젯밤 6시간 30분' },
     { t: '유독 피곤함', l: '유독 피곤함' },
     { t: '종일 졸림, 낮잠 3시간', l: '종일 졸림 · 낮잠' },
     { t: '오후 3시 디카페인, 눈 가려움', l: '디카페인 + 눈 가려움' },
@@ -29,7 +31,10 @@
     });
     $('#view-calendar').hidden = v !== 'calendar';
     $('#view-patterns').hidden = v !== 'patterns';
+    const ck = $('#view-checkup');
+    if (ck) ck.hidden = v !== 'checkup';
     if (v === 'patterns') HL.renderPatterns();
+    if (v === 'checkup' && HL.renderCheckup) HL.renderCheckup();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -117,7 +122,11 @@
       HL.openItem(b.getAttribute('data-item'), b.getAttribute('data-cat'), b.getAttribute('data-key'));
     });
     $('#itemDetail').addEventListener('click', ev => {
-      if (ev.target.closest('[data-detail-back]')) HL.closeItem();
+      if (ev.target.closest('[data-detail-back]')) { HL.closeItem(); return; }
+      const f = ev.target.closest('[data-file]');
+      if (f) { HL.openFile(f.getAttribute('data-file')); return; }
+      const row = ev.target.closest('[data-entry-id]');
+      if (row) HL.openEntry({ id: row.getAttribute('data-entry-id') });
     });
 
     $('#hospitalCard').addEventListener('input', ev => {
@@ -161,8 +170,10 @@
   function init() {
     bind();
     HL.bindSheets();
+    if (HL.bindCheckup) HL.bindCheckup();
     HL.initMic();
     HL.renderAll();
+    if (HL.renderCheckup) HL.renderCheckup();
     maybeWelcome();
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -185,6 +196,13 @@
     openDoctor: HL.openDoctor,
     openSettings: HL.openSettings,
     computePatterns: () => HL.computePatterns(),
-    today: HL.today
+    today: HL.today,
+    checkups: () => HL.checkups(),
+    files: () => HL.state.files,
+    importCheckupJSON: t => HL.importCheckupJSON(t),
+    renderCheckup: () => HL.renderCheckup(),
+    openFile: id => HL.openFile(id),
+    weightEntries: () => HL.weightEntries(),
+    sleepNights: () => HL.sleepNights()
   };
 })(window.HL);

@@ -58,16 +58,50 @@
 
   function sleepIn(text) {
     if (/낮잠/.test(text)) return null;   // 낮잠은 '졸림' 기록으로
-    let m = text.match(/(수면|숙면|잠|잤)[^\d]{0,6}(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분)?/);
+    let m = text.match(/(수면|숙면|잠|잤|자고)[^\d]{0,8}(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분)?/);
     let h, mi;
     if (m) { h = +m[2]; mi = +(m[3] || 0); }
     else {
-      m = text.match(/(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분)?\s*(?:잤|잠들|수면)/);
+      m = text.match(/(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분)?[^\d]{0,8}(?:잤|잠들|수면|자고)/);
       if (!m) return null;
       h = +m[1]; mi = +(m[2] || 0);
     }
     if (h > 16) return null;
-    return { hours: h, mins: mi, detail: h + '시간' + (mi ? ' ' + mi + '분' : '') };
+    if (/(\d{1,2})\s*시간\s*반/.test(text)) { h += 0.5; mi = 0; }
+    let wakes = null;
+    const w = text.match(/(\d{1,2})\s*번\s*(?:깼|깸|깨|깨서|깨어)/);
+    if (w) wakes = +w[1];
+    let quality = '';
+    if (/(푹 잤|푹잤|깊이 잤|잘 잤|개운|숙면)/.test(text)) quality = '좋음';
+    else if (/(설쳤|설침|설쳐|뒤척|자주 깨|자꾸 깨|뒤척임)/.test(text)) quality = '설침';
+    const hours = Math.round((h + mi / 60) * 100) / 100;
+    return { hours, mins: mi, wakes, quality, detail: h + '시간' + (mi ? ' ' + mi + '분' : '') };
+  }
+
+  /* 체중 · 인바디 수치 */
+  function weightIn(text) {
+    if (!/(체중|몸무게|인바디|체지방|골격근|내장지방)/.test(text)) return null;
+    const out = {};
+    let m = text.match(/(?:체중|몸무게)\s*(?:은|는|이|가|:)?\s*(\d{2,3}(?:\.\d{1,2})?)\s*(?:kg|킬로|키로)?/);
+    if (m) out.weight = +m[1];
+    if (out.weight == null) {
+      m = text.match(/(?:인바디|체성분)[^\d]{0,6}(\d{2,3}(?:\.\d{1,2})?)\s*(?:kg|킬로|키로)/);
+      if (m) out.weight = +m[1];
+    }
+    m = text.match(/골격근(?:량)?\s*(?:은|는|이|가|:)?\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:kg)?/);
+    if (m) out.muscle = +m[1];
+    m = text.match(/체지방률\s*(?:은|는|이|가|:)?\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:%|퍼센트)?/);
+    if (m) out.fatPct = +m[1];
+    m = text.match(/체지방량\s*(?:은|는|이|가|:)?\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:kg)?/);
+    if (m) out.fatMass = +m[1];
+    m = text.match(/내장지방\s*(?:레벨|지수|등급)?\s*(?:은|는|이|가|:)?\s*(\d{1,2})/);
+    if (m) out.visceral = +m[1];
+    if (out.weight != null && !(out.weight >= 25 && out.weight <= 220)) delete out.weight;
+    if (out.muscle != null && !(out.muscle >= 5 && out.muscle <= 90)) delete out.muscle;
+    if (out.fatPct != null && !(out.fatPct >= 3 && out.fatPct <= 65)) delete out.fatPct;
+    if (out.fatMass != null && !(out.fatMass >= 1 && out.fatMass <= 90)) delete out.fatMass;
+    if (out.visceral != null && !(out.visceral >= 1 && out.visceral <= 40)) delete out.visceral;
+    return Object.keys(out).length ? out : null;
   }
 
   function intensityOf(t) {
@@ -104,13 +138,42 @@
       rest = rest.replace(/(?:맥박|심박수?|맥)\s*(?:은|이|는|:)?\s*\d{2,3}/, ' ');
     }
 
+    /* --- 체중 · 인바디 --- */
+    const wt = weightIn(rest);
+    let weightRest = rest;
+    if (wt) {
+      res.items.push({
+        cat: 'weight', name: (wt.fatPct != null && wt.weight == null) ? '인바디' : '체중', tags: ['체중', '인바디'],
+        detail: '', weight: wt.weight != null ? wt.weight : null,
+        muscle: wt.muscle != null ? wt.muscle : null,
+        fatPct: wt.fatPct != null ? wt.fatPct : null,
+        fatMass: wt.fatMass != null ? wt.fatMass : null,
+        visceral: wt.visceral != null ? wt.visceral : null,
+        time: parseTime(raw)
+      });
+      weightRest = rest
+        .replace(/(?:체중|몸무게)\s*(?:은|는|이|가|:)?\s*\d{2,3}(?:\.\d{1,2})?\s*(?:kg|킬로|키로)?/g, ' ')
+        .replace(/골격근(?:량)?\s*(?:은|는|이|가|:)?\s*\d{1,2}(?:\.\d{1,2})?\s*(?:kg)?/g, ' ')
+        .replace(/체지방률\s*(?:은|는|이|가|:)?\s*\d{1,2}(?:\.\d{1,2})?\s*(?:%|퍼센트)?/g, ' ')
+        .replace(/체지방량\s*(?:은|는|이|가|:)?\s*\d{1,2}(?:\.\d{1,2})?\s*(?:kg)?/g, ' ')
+        .replace(/내장지방\s*(?:레벨|지수|등급)?\s*(?:은|는|이|가|:)?\s*\d{1,2}/g, ' ')
+        .replace(/인바디|체성분/g, ' ');
+      rest = weightRest;
+    }
+
     /* --- 수면 시간 --- */
     const sl = sleepIn(rest);
     if (sl) {
       const explicit = /(\d{1,2})\s*시(?!간)/.test(raw) || /\d{1,2}:\d{2}/.test(raw);
-      res.items.push({ cat: 'symptom', name: '수면', tags: ['수면'], detail: sl.detail, time: explicit ? parseTime(raw) : '07:30' });
-      rest = rest.replace(/(수면|숙면|잠|잤)[^\d]{0,6}\d{1,2}\s*시간(?:\s*\d{1,2}\s*분)?/, ' ');
+      res.items.push({
+        cat: 'sleep', name: '수면', tags: ['수면'], detail: sl.detail, hours: sl.hours,
+        wakes: sl.wakes != null ? sl.wakes : null, quality: sl.quality || '',
+        time: explicit ? parseTime(raw) : '07:30'
+      });
+      rest = rest.replace(/(수면|숙면|잠|잤|자고)[^\d]{0,8}\d{1,2}\s*시간(?:\s*\d{1,2}\s*분)?/g, ' ');
+      rest = rest.replace(/\d{1,2}\s*시간(?:\s*\d{1,2}\s*분)?\s*(?:반)?\s*(?:잤|잠들|자고|수면)/g, ' ');
       rest = rest.replace(/(어젯?밤|어제|오늘|아침에?)\s*(에)?\s*(잤|잠|잤어)/g, ' ');
+      rest = rest.replace(/\d{1,2}\s*번\s*(?:깼|깸|깨|깨서|깨어)/g, ' ');
     }
 
     /* --- 영양제 (루틴 체크) --- */

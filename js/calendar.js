@@ -15,6 +15,10 @@
     const out = [];
     const bp = list.filter(e => e.cat === 'bp').slice(-1)[0];
     if (bp) out.push({ cat: 'bp', text: bp.sys + '/' + bp.dia, num: true });
+    const wt = list.filter(e => e.cat === 'weight').slice(-1)[0];
+    if (wt) out.push({ cat: 'weight', text: HL.weightBand(wt), num: true });
+    const slp = list.filter(e => e.cat === 'sleep').slice(-1)[0];
+    if (slp) out.push({ cat: 'sleep', text: HL.fmtHoursShort(HL.sleepHours(slp)), num: true });
     const sym = list.filter(e => e.cat === 'symptom' && e.name !== '수면');
     if (sym.length) out.push({ cat: 'symptom', text: sym[0].name });
     const sc = HL.suppCount(date);
@@ -120,7 +124,7 @@
       '<span style="--c:' + HL.CAT.exercise.color + '"><i></i>운동 <b>' + exDays + '일</b></span>' +
       '<span style="--c:' + HL.CAT.hospital.color + '"><i></i>병원 <b>' + hospN + '회</b></span>';
 
-    const order = ['bp', 'symptom', 'exercise', 'food', 'caffeine', 'med', 'hospital'];
+    const order = ['bp', 'weight', 'sleep', 'symptom', 'exercise', 'food', 'caffeine', 'med', 'hospital'];
     $('#legend').innerHTML = order.map(c =>
       '<span style="--c:' + HL.CAT[c].color + '"><i style="background:' + HL.CAT[c].color + '"></i>' + HL.CAT[c].label + '</span>'
     ).join('') + '<span class="lg-period"><i></i>생리</span>';
@@ -196,6 +200,14 @@
       if (e.cat === 'bp') {
         name = '<span class="bp-val">' + e.sys + '/' + e.dia + '</span>' + (e.pulse ? '<span class="pulse">♥ ' + e.pulse + '</span>' : '');
         meta = '혈압' + (e.memo ? ' · ' + esc(e.memo) : '');
+      } else if (e.cat === 'weight') {
+        name = '<span class="bp-val">' + (e.weight != null ? e.weight + '<small>kg</small>' : '인바디') + '</span>' +
+          (e.fatPct != null ? '<span class="pulse">체지방 ' + e.fatPct + '%</span>' : '');
+        meta = HL.weightMeta(e) || '체중 기록';
+      } else if (e.cat === 'sleep') {
+        name = '<span class="bp-val">' + esc(HL.fmtHours(HL.sleepHours(e))) + '</span>' +
+          (e.quality ? '<span class="pulse">' + esc(e.quality) + '</span>' : '');
+        meta = [e.wakes != null ? '깬 ' + e.wakes + '번' : '', e.memo].filter(Boolean).join(' · ') || '수면 기록';
       } else {
         name = esc(e.name);
         meta = [e.intensity, e.detail, e.rx, e.cat === 'hospital' && e.cost ? Number(e.cost).toLocaleString('ko-KR') + '원' : '', e.memo]
@@ -205,7 +217,8 @@
       return '<button class="tl-row' + nw + '" type="button" data-id="' + e.id + '" style="--c:' + C.color + ';--t:' + C.tint + ';--d:' + C.deep + '">' +
         '<span class="tl-time">' + esc(e.time || '') + '</span>' +
         '<span class="tl-bar"></span>' +
-        '<div class="tl-body"><div class="tl-name">' + name + '</div>' +
+        '<div class="tl-body"><div class="tl-name">' + name +
+        (e.photo ? '<span class="tl-pin" aria-label="사진 첨부됨"></span>' : '') + '</div>' +
         (meta ? '<div class="tl-meta">' + meta + '</div>' : '') + '</div>' +
         '<span class="tl-cat" style="--t:' + C.tint + ';--d:' + C.deep + '">' + C.short + '</span></button>';
     }).join('');
