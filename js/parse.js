@@ -29,6 +29,7 @@
       return HL.pad(HL.clamp(h, 0, 23)) + ':' + HL.pad(+(m[2] || 0));
     }
     if (/새벽/.test(text)) return '02:30';
+    if (/오전/.test(text)) return '10:00';
     if (/아침/.test(text)) return '08:10';
     if (/점심/.test(text)) return '12:40';
     if (/오후/.test(text)) return '15:00';
@@ -102,6 +103,57 @@
     if (out.fatMass != null && !(out.fatMass >= 1 && out.fatMass <= 90)) delete out.fatMass;
     if (out.visceral != null && !(out.visceral >= 1 && out.visceral <= 40)) delete out.visceral;
     return Object.keys(out).length ? out : null;
+  }
+
+  /* 한 조각 안에 들어 있는 사전 항목을 모두 찾는다.
+     긴 말을 먼저 차지시키고('디카페인 라떼' > '디카페인' > '라떼'), 이미 차지된 구간과
+     겹치는 후보는 버린다 → 같은 말이 두 항목으로 중복되지 않는다. */
+  function dictHits(t) {
+    const cands = [];
+    HL.DICT.forEach(d => {
+      (d.words || []).forEach(w => {
+        if (!w) return;
+        let from = 0, idx;
+        while ((idx = t.indexOf(w, from)) !== -1) {
+          cands.push({ d, len: w.length, start: idx, end: idx + w.length });
+          from = idx + 1;
+        }
+      });
+    });
+    cands.sort((a, b) => b.len - a.len || a.start - b.start);
+    const taken = [];
+    cands.forEach(c => {
+      if (taken.some(u => c.start < u.end && u.start < c.end)) return;
+      taken.push({ d: c.d, start: c.start, end: c.end });
+    });
+    taken.sort((a, b) => a.start - b.start);
+    return taken;
+  }
+
+  /* 항목 사이 구간에 시간말('점심'·'오후 3시')이 있으면 그 앞은 앞 항목, 뒤는 다음 항목 몫으로 자른다.
+     "산전필테 40분 점심 아메리카노" → 산전필테는 '40분', 아메리카노는 '점심'을 갖는다. */
+  const TIME_CUT = /(?:오전|오후|아침|점심|저녁|밤|새벽|자기 전|야식|\d{1,2}\s*시(?!간))/;
+  function timeCut(gap) {
+    const m = gap.match(TIME_CUT);
+    return m ? m.index : -1;
+  }
+  function ctxOf(t, hits, i) {
+    /* 첫 항목은 조각 앞머리를 모두 갖는다('아침 9시 순환운동 20분') */
+    let start = i === 0 ? 0 : hits[i].start, end = hits[i].end;
+    if (i > 0) {
+      const gap = t.slice(hits[i - 1].end, hits[i].start);
+      const k = timeCut(gap);
+      if (k >= 0) start = hits[i].start - (gap.length - k);
+    }
+    if (i < hits.length - 1) {
+      const gap = t.slice(hits[i].end, hits[i + 1].start);
+      const k = timeCut(gap);
+      if (k > 0) end = hits[i].end + k;          /* 시간말 앞까지는 이 항목 몫 */
+      else if (k < 0) end = hits[i].end + gap.length;  /* 시간말이 없으면 사이 말은 앞 항목 몫 */
+    } else {
+      end = t.length;   /* 마지막 항목은 조각 끝까지('낮잠 3시간') */
+    }
+    return t.slice(start, end).trim();
   }
 
   function intensityOf(t) {
@@ -187,58 +239,68 @@
     if (!suppItems.length && /영양제/.test(raw) && !res.items.length) res.suppAll = true;
 
     /* --- 조각내서 사전 매칭 --- */
-    const segs = rest.split(/\s*(?:[,、·\n]|그리고|하고|먹고|마시고|갔고|더니|해서|했는데|했어|였어)\s*/g);
+    /* '아프고·결리고'처럼 증상 말줄기에 붙는 어미는 경계에서 빼 둔다 —
+       '목 아프고'가 '목 '으로 잘리면 '목 아프'를 못 찾는다. (사전에 어미형 단어를 넣어 처리) */
+    const SPLIT = /\s*(?:[,、·\n]|그다음|다음에|그리고|이랑|하고|하구|해서|했는데|했어|였어|있고|나고|갔고|먹고|먹구|마시고|마시구|더니|및|또|랑)\s*/g;
+    const segs = rest.split(SPLIT);
     const now = HL.nowTime();
-    let cursor = toMin(now) - 20;
-    let first = true;
 
     segs.forEach(seg => {
       const t = seg.trim();
-      if (!t || /^[\s.~!?]*$/.test(t)) return;
-      let hit = null;
-      for (let i = 0; i < HL.DICT.length && !hit; i++) {
-        const d = HL.DICT[i];
-        for (let j = 0; j < d.words.length; j++) {
-          if (t.indexOf(d.words[j]) !== -1) { hit = d; break; }
+      if (!t || !/[0-9A-Za-z가-힣]/.test(t)) return;
+      const hits = dictHits(t);
+      if (!hits.length) return;
+      /* '소청룡탕 복용' → 약 이름이 있으면 두루뭉실한 '약'은 따로 만들지 않는다(병원도 같다) */
+      [['med', '약'], ['hospital', '병원']].forEach(pair => {
+        if (!hits.some(h => h.d.cat === pair[0] && h.d.name !== pair[1])) return;
+        for (let i = hits.length - 1; i >= 0; i--) {
+          if (hits[i].d.cat === pair[0] && hits[i].d.name === pair[1]) hits.splice(i, 1);
         }
-      }
-      if (!hit) return;
+      });
+      if (!hits.length) return;
 
       res.matched = true;
-      let detail = '';
-      const mins = t.match(/(\d{1,3})\s*분/);
-      const hrs = t.match(/(\d{1,2})\s*시간/);
-      if (hit.cat === 'exercise') {
-        if (mins) detail = mins[1] + '분';
-        else if (hrs) detail = hrs[1] + '시간';
-      }
-      if (hit.cat === 'food') detail = /야식|밤|자기 전|늦게/.test(t) ? '야식' : '식사';
-      if (hit.cat === 'caffeine') detail = /(\d)\s*잔/.test(t) ? t.match(/(\d)\s*잔/)[1] + '잔' : '1잔';
-      if (hit.cat === 'symptom') {
-        if (hit.name === '졸림' && /낮잠/.test(t)) {
-          detail = /낮잠\s*(\d{1,2})\s*시간/.test(t) ? '낮잠 ' + t.match(/낮잠\s*(\d{1,2})\s*시간/)[1] + '시간'
-            : /낮잠\s*(\d{1,3})\s*분/.test(t) ? '낮잠 ' + t.match(/낮잠\s*(\d{1,3})\s*분/)[1] + '분' : '낮잠';
+      hits.forEach((h, hi) => {
+        const win = ctxOf(t, hits, hi);
+        const hit = h.d;
+        let detail = '';
+        const mins = win.match(/(\d{1,3})\s*분/);
+        const hrs = win.match(/(\d{1,2})\s*시간/);
+        if (hit.cat === 'exercise') {
+          if (mins) detail = mins[1] + '분';
+          else if (hrs) detail = hrs[1] + '시간';
         }
-        if (hit.name === '수면' && sl) detail = sl.detail;
-        if (hit.name === '피로' && /오후|아침|저녁/.test(t)) detail = t.match(/오후|아침|저녁/)[0] + '부터';
-      }
-      if (hit.cat === 'hospital') {
-        const rx = t.match(/처방[^,.]*/);
-        if (rx) detail = rx[0];
-      }
-      let tt = parseTime(t);
-      if (!tt && hit.cat === 'symptom' && hit.name === '졸림' && /낮잠/.test(t)) tt = '14:00';
-      res.items.push({
-        cat: hit.cat, name: hit.name, tags: hit.tags.slice(), detail,
-        intensity: hit.cat === 'symptom' || hit.cat === 'exercise' ? intensityOf(t) : '',
-        time: tt
+        if (hit.cat === 'food') detail = /야식|밤|자기 전|늦게/.test(win) ? '야식' : '식사';
+        if (hit.cat === 'caffeine') detail = /(\d)\s*잔/.test(win) ? win.match(/(\d)\s*잔/)[1] + '잔' : '1잔';
+        if (hit.cat === 'symptom') {
+          if (hit.name === '졸림' && /낮잠/.test(win)) {
+            detail = /낮잠\s*(\d{1,2})\s*시간/.test(win) ? '낮잠 ' + win.match(/낮잠\s*(\d{1,2})\s*시간/)[1] + '시간'
+              : /낮잠\s*(\d{1,3})\s*분/.test(win) ? '낮잠 ' + win.match(/낮잠\s*(\d{1,3})\s*분/)[1] + '분' : '낮잠';
+          }
+          if (hit.name === '수면' && sl) detail = sl.detail;
+          if (hit.name === '피로' && /오후|아침|저녁/.test(win)) detail = win.match(/오후|아침|저녁/)[0] + '부터';
+        }
+        if (hit.cat === 'hospital') {
+          const rx = win.match(/처방[^,.]*/);
+          if (rx) detail = rx[0];
+        }
+        let tt = parseTime(win);
+        if (!tt && hit.cat === 'symptom' && hit.name === '졸림' && /낮잠/.test(win)) tt = '14:00';
+        res.items.push({
+          cat: hit.cat, name: hit.name, tags: hit.tags.slice(), detail,
+          intensity: hit.cat === 'symptom' || hit.cat === 'exercise' ? intensityOf(win) : '',
+          time: tt
+        });
       });
     });
 
-    /* --- 시간이 없는 항목은 지금부터 차례로 --- */
+    /* --- 같은 항목 병합: 같은 시간대이거나 한쪽에 시간이 없을 때만 ---
+       '오전 아메리카노, 오후 아메리카노'는 시간대가 달라 두 건으로 남긴다. */
+    const hourOf = s => String(s || '').slice(0, 2);
     const merged = [];
     res.items.forEach(it => {
-      const same = merged.find(x => x.cat === it.cat && x.name === it.name && it.cat !== 'bp');
+      const same = merged.find(x => x.cat === it.cat && x.name === it.name && it.cat !== 'bp' &&
+        (!x.time || !it.time || hourOf(x.time) === hourOf(it.time)));
       if (same) {
         if (!same.detail && it.detail) same.detail = it.detail;
         if (!same.time && it.time) same.time = it.time;
@@ -247,11 +309,12 @@
       } else merged.push(it);
     });
     res.items = merged;
+
+    /* --- 시간이 없는 항목: 시간이 적힌 항목이 있으면 그 뒤로, 없으면 지금부터 차례로 --- */
+    const timed = res.items.filter(it => it.time).map(it => toMin(it.time));
+    let cursor = timed.length ? Math.max.apply(null, timed) : toMin(now) - 20;
     res.items.forEach(it => {
-      if (it.time) { cursor = Math.max(cursor, toMin(it.time)); }
-    });
-    res.items.forEach((it, i) => {
-      if (!it.time) { cursor += 3; it.time = fromMin(cursor + 3); }
+      if (!it.time) { cursor += 4; it.time = fromMin(cursor); }
     });
     res.items.sort((a, b) => toMin(a.time) - toMin(b.time));
 

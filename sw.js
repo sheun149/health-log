@@ -1,5 +1,5 @@
-/* 바디체크 — offline cache (v12) */
-const CACHE = 'healthlog-v12';
+/* 바디체크 — offline cache (v13) */
+const CACHE = 'healthlog-v13';
 const ASSETS = [
   './',
   './index.html',

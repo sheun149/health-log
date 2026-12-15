@@ -341,7 +341,7 @@
   /* ---------------- 음성 ---------------- */
   /* iOS Safari는 SpeechRecognition 인스턴스를 다시 쓰면 두 번째부터 결과를 못 준다.
      → 누를 때마다 이전 인스턴스·타이머를 확실히 끊고 새로 만든다. */
-  const MIC_WAIT_FIRST = 6500, MIC_WAIT_IDLE = 7000, MIC_FINALIZE = 1300;
+  const MIC_WAIT_FIRST = 6500, MIC_WAIT_IDLE = 7000, MIC_FINALIZE = 2500;
   const MIC_AGAIN = '잘 못 들었어요 · 다시 누르거나 키보드 🎙️ 받아쓰기를 써보세요';
   let recog = null, listening = false;
   let micBase = '', micFin = '', micInt = '', micHeard = false, micStopping = false, micNote = '';
@@ -442,7 +442,7 @@
         r = new SR();
         r.lang = 'ko-KR';
         r.interimResults = true;
-        r.continuous = false;
+        r.continuous = true;   /* "산전필테 40분 아메리카노 목 뻐근함"처럼 쉬어 가며 여러 개를 말해도 한 세션에 받는다 */
         r.maxAlternatives = 1;
       } catch (e) {
         HL.toast('마이크를 열 수 없어요 · 키보드로 입력해 주세요');
@@ -463,14 +463,17 @@
       r.onresult = ev => {
         if (recog !== r) return;
         micHeard = true;
-        micFin = ''; micInt = '';
+        /* 연속 인식이면 결과가 여러 개 쌓인다 — 문장마다 띄어 붙여 "…40분 아메리카노…"처럼 이어지게 */
         const rs = (ev && ev.results) || [];
+        const fin = [], int = [];
         for (let i = 0; i < rs.length; i++) {
           const res = rs[i];
           if (!res) continue;
-          const t = (res[0] && res[0].transcript) || '';
-          if (res.isFinal) micFin += t; else micInt += t;
+          const t = ((res[0] && res[0].transcript) || '').trim();
+          if (!t) continue;
+          (res.isFinal ? fin : int).push(t);
         }
+        micFin = fin.join(' '); micInt = int.join(' ');
         micPaint();   /* 확정 전 interim도 입력칸에 바로 반영 */
         micBanner((micFin + ' ' + micInt).replace(/\s+/g, ' ').trim() || '듣고 있어요… 말씀해 주세요');
         /* 확정 문장만 남았으면(iOS가 onend를 안 보낼 때 대비) 곷 마무리 타이머 */
