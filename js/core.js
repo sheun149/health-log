@@ -136,6 +136,30 @@ window.HL = window.HL || {};
   HL.WEIGHT_PRESET = ['체중', '인바디'];
   HL.SLEEP_PRESET = ['수면'];
 
+  /* ---------------- 몸 불편 관리 (v14) ---------------- */
+  HL.ISSUE_STAGES = [
+    { key: 'warn',   label: '주의',    color: '#E2675F', tint: '#FCE3E1', deep: '#A5372F' },
+    { key: 'manage', label: '관리 중', color: '#B9B3A9', tint: '#F1EFEA', deep: '#57545F' },
+    { key: 'good',   label: '호전 중', color: '#4FC3A8', tint: '#D8F0E7', deep: '#147A65' },
+    { key: 'done',   label: '완화됨',  color: '#8B8FE8', tint: '#EAEAFB', deep: '#3F429E' }
+  ];
+  HL.issueStage = k => HL.ISSUE_STAGES.filter(s => s.key === k)[0] || HL.ISSUE_STAGES[1];
+  HL.ISSUE_AREAS = [
+    { name: '호흡 · 눈', color: '#9E8EE0' },
+    { name: '목 · 등 · 체형', color: '#4FC3A8' },
+    { name: '습관 · 보행', color: '#F09A5C' }
+  ];
+  /* 수현님이 말한 7가지 — 첫 화면 추천 목록 */
+  HL.ISSUE_PRESETS = [
+    { name: '후비루', area: '호흡 · 눈' },
+    { name: '눈 가려움', area: '호흡 · 눈' },
+    { name: '뒷목 뻐근함', area: '목 · 등 · 체형' },
+    { name: '등허리 통증', area: '목 · 등 · 체형' },
+    { name: '전방경사', area: '목 · 등 · 체형' },
+    { name: '편평등 · 일자목', area: '목 · 등 · 체형' },
+    { name: '발 앞꿈치로 걷기', area: '습관 · 보행' }
+  ];
+
   /* ---------------- 저장소 ---------------- */
   HL.NAME = '바디체크';
   HL.TAGLINE = '건강 · 컨디션 · 패턴';
@@ -217,6 +241,10 @@ window.HL = window.HL || {};
     files: [],
     wh: { url: '', key: '', room: '', lastAt: '', lastCount: 0 },
     whHidden: [],
+    issues: [],
+    calFilter: [],
+    calExpand: false,
+    patTab: 'browse',
     seeded: false
   });
 
@@ -281,7 +309,17 @@ window.HL = window.HL || {};
         checkups: Array.isArray(s.checkups) ? s.checkups : [],
         files: Array.isArray(s.files) ? s.files : [],
         wh: Object.assign({ url: '', key: '', room: '', lastAt: '', lastCount: 0 }, s.wh || {}),
-        whHidden: Array.isArray(s.whHidden) ? s.whHidden : []
+        whHidden: Array.isArray(s.whHidden) ? s.whHidden : [],
+        issues: Array.isArray(s.issues) ? s.issues : [],
+        calFilter: Array.isArray(s.calFilter) ? s.calFilter.filter(c => HL.CAT[c]) : [],
+        calExpand: !!s.calExpand,
+        patTab: typeof s.patTab === 'string' ? s.patTab : 'browse'
+      });
+      out.issues.forEach(it => {
+        if (!it || typeof it !== 'object') return;
+        it.care = Array.isArray(it.care) ? it.care : [];
+        it.log = Array.isArray(it.log) ? it.log : [];
+        if (!HL.ISSUE_STAGES.some(st => st.key === it.status)) it.status = 'manage';
       });
       if (!Array.isArray(out.supp.products)) out.supp.products = [];
       if (HL.migrate(out)) out.__migrated = true;
@@ -540,7 +578,8 @@ window.HL = window.HL || {};
       periods.length ||
       Object.keys(s.suppLog || {}).length ||
       (Array.isArray(s.checkups) && s.checkups.length) ||
-      (Array.isArray(s.files) && s.files.length) );
+      (Array.isArray(s.files) && s.files.length) ||
+      (Array.isArray(s.issues) && s.issues.length) );
   };
 
   /* 지우기·샘플 채우기 직전에 현재 기록을 통째로 1개 보관해 둔다 */
@@ -594,6 +633,11 @@ window.HL = window.HL || {};
     /* 운동 허브 연결·제품 스펙은 샘플과 상관없이 그대로 유지 */
     s.wh = HL.state.wh;
     s.whHidden = HL.state.whHidden || [];
+    /* 몸 불편 관리·달력 필터는 샘플과 상관없이 그대로 유지 */
+    s.issues = HL.state.issues || [];
+    s.calFilter = HL.state.calFilter || [];
+    s.calExpand = !!HL.state.calExpand;
+    s.patTab = HL.state.patTab || 'browse';
     s.supp = s.supp || {};
     s.supp.products = (HL.state.supp && HL.state.supp.products) || [];
     HL.state = s;

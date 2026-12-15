@@ -9,9 +9,67 @@
   HL.state.selected = HL.state.selected || HL.today();
   HL.state.newIds = [];
 
+  /* ---------- 카테고리 필터 · 전체 보기 (v14) ---------- */
+  HL.calFilter = function () { return Array.isArray(HL.state.calFilter) ? HL.state.calFilter : []; };
+  HL.calFilterOn = function () { return HL.calFilter().length > 0; };
+  function passFilter(e) {
+    const f = HL.calFilter();
+    return !f.length || f.indexOf(e.cat) !== -1;
+  }
+  function shownEntries(date) { return HL.byDate(date).filter(passFilter); }
+
+  HL.toggleCalFilter = function (cat) {
+    const f = HL.calFilter().slice();
+    if (!cat || cat === 'all') { HL.state.calFilter = []; }
+    else {
+      const i = f.indexOf(cat);
+      if (i === -1) f.push(cat); else f.splice(i, 1);
+      HL.state.calFilter = f;
+    }
+    HL.save();
+    HL.renderCalendar();
+    HL.renderDay();
+  };
+
+  HL.clearCalFilter = function () {
+    HL.state.calFilter = [];
+    HL.save();
+    HL.renderCalendar();
+    HL.renderDay();
+    HL.toast('필터를 껐어요 · 이번 달 기록을 모두 보여요');
+  };
+
+  HL.toggleCalExpand = function () {
+    HL.state.calExpand = !HL.state.calExpand;
+    HL.save();
+    HL.renderCalendar();
+    HL.toast(HL.state.calExpand ? '이번 달 기록을 모두 펼쳤어요' : '칸 높이를 원래대로 줄였어요');
+  };
+
   /* ---------- 달력 띠 ---------- */
+  function bandOf(e) {
+    if (e.cat === 'bp') return { cat: 'bp', text: (e.sys || '') + '/' + (e.dia || ''), num: true };
+    if (e.cat === 'weight') return { cat: 'weight', text: HL.weightBand(e), num: true };
+    if (e.cat === 'sleep') return { cat: 'sleep', text: HL.fmtHoursShort(HL.sleepHours(e)), num: true };
+    return { cat: e.cat, text: e.name || HL.entryLabel(e) };
+  }
+
+  /* 펼친 보기: 그날 기록을 하나씩 전부 (필터가 켜져 있으면 그 카테고리만) */
+  HL.dayBandsFull = function (date) {
+    const list = shownEntries(date);
+    const out = list.map(e => ({
+      ord: HL.BAND_ORDER.indexOf(e.cat), t: e.time || '', b: bandOf(e)
+    }));
+    const sc = HL.suppCount(date);
+    if (sc.total && sc.done > 0 && passFilter({ cat: 'med' })) {
+      out.push({ ord: HL.BAND_ORDER.indexOf('med') - 0.5, t: '', b: { cat: 'med', text: '영양제 ' + sc.done + '/' + sc.total, num: true } });
+    }
+    out.sort((a, b) => (a.ord !== b.ord ? a.ord - b.ord : (a.t < b.t ? -1 : a.t > b.t ? 1 : 0)));
+    return out.map(x => x.b);
+  };
+
   HL.dayBands = function (date) {
-    const list = HL.byDate(date);
+    const list = shownEntries(date);
     const out = [];
     const bp = list.filter(e => e.cat === 'bp').slice(-1)[0];
     if (bp) out.push({ cat: 'bp', text: bp.sys + '/' + bp.dia, num: true });
@@ -22,7 +80,7 @@
     const sym = list.filter(e => e.cat === 'symptom' && e.name !== '수면');
     if (sym.length) out.push({ cat: 'symptom', text: sym[0].name });
     const sc = HL.suppCount(date);
-    if (sc.total && sc.done > 0) out.push({ cat: 'med', text: '영양제 ' + sc.done + '/' + sc.total, num: true });
+    if (sc.total && sc.done > 0 && passFilter({ cat: 'med' })) out.push({ cat: 'med', text: '영양제 ' + sc.done + '/' + sc.total, num: true });
     const hosp = list.filter(e => e.cat === 'hospital')[0];
     if (hosp) out.push({ cat: 'hospital', text: hosp.name });
     const meds = list.filter(e => e.cat === 'med');
@@ -57,6 +115,29 @@
     el.innerHTML = html;
   };
 
+  /* ---------- 필터 칩 줄 + 전체 보기 토글 ---------- */
+  const CHIP_LIST = ['all', 'symptom', 'bp', 'sleep', 'exercise', 'weight', 'med', 'hospital', 'food', 'caffeine'];
+  const ICON_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
+  const ICON_DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+
+  function renderFilterRow() {
+    const box = $('#calChips');
+    if (!box) return;
+    const sel = HL.calFilter();
+    box.innerHTML = CHIP_LIST.map(k => {
+      if (k === 'all') return '<button class="cfchip' + (sel.length ? '' : ' all-on') + '" type="button" data-cf="all">전체</button>';
+      const C = HL.CAT[k];
+      return '<button class="cfchip' + (sel.indexOf(k) !== -1 ? ' on' : '') + '" type="button" data-cf="' + k + '" ' +
+        'style="--c:' + C.color + ';--t:' + C.tint + ';--d:' + C.deep + '"><i></i>' + C.short + '</button>';
+    }).join('');
+    const btn = $('#calExpandBtn');
+    const on = !!HL.state.calExpand;
+    btn.className = 'xpill' + (on ? ' on' : '');
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.setAttribute('aria-label', on ? '기록 간략히 보기' : '기록 전체 보기');
+    btn.innerHTML = on ? ICON_UP + '간략히' : ICON_DOWN + '전체 보기';
+  }
+
   /* ---------- 달력 ---------- */
   HL.renderCalendar = function () {
     const mk = HL.state.month;
@@ -66,8 +147,10 @@
     const total = Math.ceil((lead + last) / 7) * 7;
     const today = HL.today();
     const map = HL.indexByDate();
+    const expanded = !!HL.state.calExpand;
 
     $('#calMonth').textContent = HL.monthLabel(mk);
+    renderFilterRow();
 
     let html = '';
     for (let i = 0; i < total; i++) {
@@ -92,9 +175,9 @@
         else cls.push('period');
       }
 
-      const bands = inMonth ? HL.dayBands(key) : [];
-      const shown = bands.slice(0, 3);
-      const extra = bands.length - shown.length;
+      const bands = inMonth ? (expanded ? HL.dayBandsFull(key) : HL.dayBands(key)) : [];
+      const shown = expanded ? bands : bands.slice(0, 3);
+      const extra = expanded ? 0 : bands.length - shown.length;
 
       html += '<button type="button" class="' + cls.join(' ') + '" data-key="' + key + '" role="gridcell" aria-label="' +
         (m) + '월 ' + d.getDate() + '일 기록 ' + bands.length + '개">' +
@@ -107,22 +190,40 @@
         '</button>';
     }
     $('#grid').innerHTML = html;
+    $('#grid').className = 'grid' + (expanded ? ' xall' : '');
 
-    /* 이번 달 요약 */
+    /* 이번 달 요약 (필터가 켜져 있으면 그 카테고리만) */
     const dates = HL.monthDates(mk);
-    let bpN = 0, symDays = 0, exDays = 0, hospN = 0;
-    dates.forEach(k => {
-      const list = HL.byDate(k);
-      bpN += list.filter(e => e.cat === 'bp').length;
-      if (list.some(e => e.cat === 'symptom')) symDays++;
-      if (list.some(e => e.cat === 'exercise')) exDays++;
-      hospN += list.filter(e => e.cat === 'hospital').length;
-    });
-    $('#msum').innerHTML =
-      '<span style="--c:' + HL.CAT.bp.color + '"><i></i>혈압 <b>' + bpN + '회</b></span>' +
-      '<span style="--c:' + HL.CAT.symptom.color + '"><i></i>증상 <b>' + symDays + '일</b></span>' +
-      '<span style="--c:' + HL.CAT.exercise.color + '"><i></i>운동 <b>' + exDays + '일</b></span>' +
-      '<span style="--c:' + HL.CAT.hospital.color + '"><i></i>병원 <b>' + hospN + '회</b></span>';
+    const flt = HL.calFilter();
+    if (flt.length) {
+      let days = 0, n = 0;
+      dates.forEach(k => {
+        const list = HL.byDate(k).filter(passFilter);
+        if (list.length) { days++; n += list.length; }
+      });
+      const label = flt.map(c => HL.CAT[c].short).join(' · ');
+      $('#msum').className = 'fstate';
+      $('#msum').innerHTML =
+        '<span class="l" style="--c:' + HL.CAT[flt[0]].color + '"><i></i>' +
+        esc(label) + ' <b>' + days + '일</b> · <b>' + n + '개</b><em>· ' + (expanded ? '모두 펼침' : '보는 중') + '</em></span>' +
+        '<button class="reset" type="button" data-clear-filter>' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>필터 끄기</button>';
+    } else {
+      let bpN = 0, symDays = 0, exDays = 0, hospN = 0;
+      dates.forEach(k => {
+        const list = HL.byDate(k);
+        bpN += list.filter(e => e.cat === 'bp').length;
+        if (list.some(e => e.cat === 'symptom')) symDays++;
+        if (list.some(e => e.cat === 'exercise')) exDays++;
+        hospN += list.filter(e => e.cat === 'hospital').length;
+      });
+      $('#msum').className = 'msum';
+      $('#msum').innerHTML =
+        '<span style="--c:' + HL.CAT.bp.color + '"><i></i>혈압 <b>' + bpN + '회</b></span>' +
+        '<span style="--c:' + HL.CAT.symptom.color + '"><i></i>증상 <b>' + symDays + '일</b></span>' +
+        '<span style="--c:' + HL.CAT.exercise.color + '"><i></i>운동 <b>' + exDays + '일</b></span>' +
+        '<span style="--c:' + HL.CAT.hospital.color + '"><i></i>병원 <b>' + hospN + '회</b></span>';
+    }
 
     const order = ['bp', 'weight', 'sleep', 'symptom', 'exercise', 'food', 'caffeine', 'med', 'hospital'];
     $('#legend').innerHTML = order.map(c =>
@@ -133,12 +234,16 @@
   /* ---------- 하루 카드 ---------- */
   HL.renderDay = function () {
     const k = HL.state.selected;
-    const list = HL.byDate(k);
+    const all = HL.byDate(k);
+    const flt = HL.calFilter();
+    const list = flt.length ? all.filter(passFilter) : all;
     const today = HL.today();
     $('#dayDate').innerHTML = HL.fmtLong(k) + (k === today ? '<span class="today-chip">오늘</span>' : '');
-    $('#daySub').textContent = list.length
-      ? (k === today ? '오늘 남긴 기록' : '이 날 남긴 기록')
-      : (k === today ? '아직 기록이 없어요' : '이 날은 기록이 없어요');
+    $('#daySub').textContent = flt.length
+      ? flt.map(c => HL.CAT[c].short).join(' · ') + '만 골라서 보는 중'
+      : (list.length
+        ? (k === today ? '오늘 남긴 기록' : '이 날 남긴 기록')
+        : (k === today ? '아직 기록이 없어요' : '이 날은 기록이 없어요'));
     $('#dayCount').textContent = list.length + '건';
 
     /* 카테고리는 아래 묶음 머리줄에서 보여 주므로 위 칩 줄은 비워 둔다 */
@@ -163,6 +268,7 @@
     const done = HL.suppDone(k);
     const sc = { done: done.length, total: items.length };
     const supp = $('#suppCard');
+    supp.hidden = flt.length > 0 && flt.indexOf('med') === -1;
     if (!items.length) {
       supp.className = 'supp-card off';
       supp.innerHTML = '<div class="supp-head"><span class="supp-title"><i class="dot"></i>영양제 루틴</span>' +
@@ -186,7 +292,9 @@
 
     /* 타임라인 */
     if (!list.length) {
-      $('#timeline').innerHTML = '<div class="empty"><p>이 날은 기록이 없어요</p><small>아래 한 줄 입력으로 바로 남길 수 있어요</small></div>';
+      $('#timeline').innerHTML = flt.length && all.length
+        ? '<div class="empty"><p>고른 카테고리 기록은 없어요</p><small>이 날은 다른 기록 ' + all.length + '건이 있어요 · 달력 아래 `필터 끄기`로 모두 볼 수 있어요</small></div>'
+        : '<div class="empty"><p>이 날은 기록이 없어요</p><small>아래 한 줄 입력으로 바로 남길 수 있어요</small></div>';
       return;
     }
     $('#timeline').innerHTML = groupsHtml(list);

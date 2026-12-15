@@ -757,18 +757,42 @@
   }
 
   /* ---------------- 패턴 화면 ---------------- */
+  HL.PAT_TABS = ['browse', 'pattern', 'issues', 'hospital'];
+
+  HL.setPatTab = function (tab) {
+    if (HL.PAT_TABS.indexOf(tab) === -1) tab = 'browse';
+    HL.state.patTab = tab;
+    HL.state.detail = null;
+    HL.save();
+    HL.renderPatterns();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   HL.renderPatterns = function () {
     const ov = $('#patternsOverview');
     const det = $('#itemDetail');
+    let tab = HL.state.patTab || 'browse';
+    if (HL.PAT_TABS.indexOf(tab) === -1) tab = 'browse';
+    if (HL.state.detail) tab = 'browse';
+
+    const panes = { browse: ov, pattern: $('#patternPane'), issues: $('#issuePane'), hospital: $('#hospitalPane') };
+    HL.$$('#patTabs .subtab').forEach(b => {
+      const on = b.getAttribute('data-ptab') === tab;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+
     if (HL.state.detail) {
-      ov.hidden = true; det.hidden = false;
+      Object.keys(panes).forEach(k => { if (panes[k]) panes[k].hidden = true; });
+      det.hidden = false;
       const d = HL.state.detail;
       det.innerHTML = d.type === 'bp' ? bpDetail() : d.type === 'symptom' ? symptomDetail(d.key)
         : d.type === 'weight' ? weightDetail() : d.type === 'sleep' ? sleepDetail() : catDetail(d.cat, d.key);
       if (HL.hydrateThumbs) HL.hydrateThumbs(det);
       return;
     }
-    ov.hidden = false; det.hidden = true;
+    det.hidden = true;
+    Object.keys(panes).forEach(k => { if (panes[k]) panes[k].hidden = k !== tab; });
 
     /* 몰아보기 칩 */
     const groups = chipsData();
@@ -802,9 +826,13 @@
 
     /* 병원 */
     $('#hospitalCard').innerHTML = hospitalHtml();
+
+    /* 몸 불편 관리 */
+    if (HL.renderIssues) HL.renderIssues();
   };
 
   HL.openItem = function (type, cat, key) {
+    HL.state.patTab = 'browse';
     HL.state.detail = { type, cat, key };
     HL.renderPatterns();
     window.scrollTo({ top: 0, behavior: 'smooth' });

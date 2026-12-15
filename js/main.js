@@ -98,6 +98,22 @@
     $('#prevMonth').addEventListener('click', () => HL.shiftMonth(-1));
     $('#nextMonth').addEventListener('click', () => HL.shiftMonth(1));
 
+    /* v14 — 카테고리 필터 · 전체 보기 */
+    $('#calChips').addEventListener('click', ev => {
+      const b = ev.target.closest('[data-cf]');
+      if (b) HL.toggleCalFilter(b.getAttribute('data-cf'));
+    });
+    $('#calExpandBtn').addEventListener('click', () => HL.toggleCalExpand());
+    $('#msum').addEventListener('click', ev => {
+      if (ev.target.closest('[data-clear-filter]')) HL.clearCalFilter();
+    });
+
+    /* v14 — 패턴·병원 서브탭 (몰아보기 · 패턴 · 불편 관리 · 병원) */
+    $('#patTabs').addEventListener('click', ev => {
+      const b = ev.target.closest('[data-ptab]');
+      if (b) HL.setPatTab(b.getAttribute('data-ptab'));
+    });
+
     $('#grid').addEventListener('click', ev => {
       const cell = ev.target.closest('.day');
       if (!cell) return;
@@ -264,6 +280,14 @@
     openItem: HL.openItem,
     closeItem: HL.closeItem,
     setView: HL.setView,
+    setPatTab: t => HL.setPatTab(t),
+    calFilter: () => HL.calFilter(),
+    toggleCalFilter: c => HL.toggleCalFilter(c),
+    toggleCalExpand: () => HL.toggleCalExpand(),
+    issues: () => HL.issues(),
+    addIssue: n => HL.addIssuePreset(n),
+    openIssue: id => HL.openIssue(id),
+    issueSummary: () => HL.issueSummary(),
     openDoctor: HL.openDoctor,
     openSettings: HL.openSettings,
     computePatterns: () => HL.computePatterns(),

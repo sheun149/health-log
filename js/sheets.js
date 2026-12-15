@@ -36,7 +36,7 @@
     document.body.style.overflow = 'hidden';
   };
   HL.closeSheets = function () {
-    ['entrySheet', 'doctorSheet', 'settingsSheet', 'ckSheet', 'ckJsonSheet', 'suppSheet'].forEach(id => { const el = $('#' + id); if (el) el.hidden = true; });
+    ['entrySheet', 'doctorSheet', 'settingsSheet', 'ckSheet', 'ckJsonSheet', 'suppSheet', 'issueSheet', 'issueFormSheet', 'issueLogSheet'].forEach(id => { const el = $('#' + id); if (el) el.hidden = true; });
     $('#backdrop').hidden = true;
     const pageOpen = $('#pageSupp') && !$('#pageSupp').hidden;
     document.body.style.overflow = pageOpen ? 'hidden' : '';
@@ -845,10 +845,20 @@
           if (data.cycle) HL.state.cycle = Object.assign(HL.state.cycle, data.cycle);
           if (Array.isArray(data.checkups)) HL.state.checkups = data.checkups;
           if (Array.isArray(data.files)) HL.state.files = data.files;
+          if (Array.isArray(data.issues)) {
+            HL.state.issues = data.issues.filter(it => it && typeof it === 'object');
+            HL.state.issues.forEach(it => {
+              it.care = Array.isArray(it.care) ? it.care : [];
+              it.log = Array.isArray(it.log) ? it.log : [];
+              if (!HL.ISSUE_STAGES.some(st => st.key === it.status)) it.status = 'manage';
+            });
+          }
+          if (Array.isArray(data.calFilter)) HL.state.calFilter = data.calFilter.filter(c => HL.CAT[c]);
+          if (typeof data.calExpand === 'boolean') HL.state.calExpand = data.calExpand;
           if (data.name) HL.state.name = String(data.name).slice(0, 12);
           if (HL.migrate) HL.migrate(HL.state);
           HL.save(true); HL.renderAll(); renderSettings();
-          HL.toast(data.entries.length + '건을 불러왔어요');
+          HL.toast(data.entries.length + '건을 불러왔어요' + (Array.isArray(data.issues) && data.issues.length ? ' · 불편 과제 ' + data.issues.length + '개' : ''));
         } catch (e) {
           HL.toast('백업 파일을 읽지 못했어요 · 이 앱에서 내보낸 JSON인지 확인해 주세요');
         }
@@ -937,7 +947,8 @@
       appName: HL.NAME, version: 2, exportedAt: new Date().toISOString(),
       name: HL.state.name, entries: HL.state.entries,
       supp: HL.state.supp, suppLog: HL.state.suppLog, cycle: HL.state.cycle,
-      checkups: HL.state.checkups || [], files: HL.state.files || []
+      checkups: HL.state.checkups || [], files: HL.state.files || [],
+      issues: HL.state.issues || [], calFilter: HL.state.calFilter || [], calExpand: !!HL.state.calExpand
     };
     const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
