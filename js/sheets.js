@@ -1,5 +1,5 @@
 /* =========================================================
-   오늘몸 v1 — 입력 시트 · 진료실 요약 · 설정 · 한 줄 입력
+   바디체크 (v8) — 입력 시트 · 진료실 요약 · 설정 · 한 줄 입력
    ========================================================= */
 (function (HL) {
   'use strict';
@@ -521,7 +521,7 @@
 
   function doctorText(d) {
     const L = [];
-    L.push('진료실 요약 (' + (HL.state.name || '오늘몸') + ')');
+    L.push('진료실 요약 (' + (HL.state.name || HL.NAME) + ')');
     L.push('최근 30일 · ' + d.start.replace(/-/g, '.') + ' – ' + d.today.replace(/-/g, '.'));
     L.push('');
     L.push('[주요 증상]');
@@ -586,7 +586,7 @@
     const ps = HL.periods().slice().reverse();
     $('#setBody').innerHTML =
       '<div class="set-sec"><h3>앱 이름</h3>' +
-      '<div class="set-row"><label class="fcol"><input id="setName" type="text" value="' + esc(s.name) + '" placeholder="예: 오늘몸" maxlength="12" /></label>' +
+      '<div class="set-row"><label class="fcol"><input id="setName" type="text" value="' + esc(s.name) + '" placeholder="예: ' + HL.NAME + '" maxlength="12" /></label>' +
       '<button class="btn dark" id="setNameSave" type="button">저장</button></div>' +
       '<p class="set-note">홈 화면과 이 화면 상단에 보이는 이름이에요.</p></div>' +
 
@@ -728,7 +728,8 @@
 
   function exportJson() {
     const data = {
-      app: '오늘몸', version: 2, exportedAt: new Date().toISOString(),
+      app: '오늘몸',  /* 백업 파일 호환용 키 — 값은 그대로 두기 */
+      appName: HL.NAME, version: 2, exportedAt: new Date().toISOString(),
       name: HL.state.name, entries: HL.state.entries,
       supp: HL.state.supp, suppLog: HL.state.suppLog, cycle: HL.state.cycle,
       checkups: HL.state.checkups || [], files: HL.state.files || []
@@ -737,7 +738,7 @@
     const a = document.createElement('a');
     const d = new Date();
     a.href = URL.createObjectURL(blob);
-    a.download = '오늘몸-백업-' + d.getFullYear() + HL.pad(d.getMonth() + 1) + HL.pad(d.getDate()) + '.json';
+    a.download = HL.NAME + '-백업-' + d.getFullYear() + HL.pad(d.getMonth() + 1) + HL.pad(d.getDate()) + '.json';
     document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
     HL.toast('백업 파일을 내보냈어요 (' + HL.state.entries.length + '건)');

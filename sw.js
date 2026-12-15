@@ -1,5 +1,5 @@
-/* 오늘몸 v2 — offline cache */
-const CACHE = 'healthlog-v7';
+/* 바디체크 — offline cache (v8) */
+const CACHE = 'healthlog-v8';
 const ASSETS = [
   './',
   './index.html',

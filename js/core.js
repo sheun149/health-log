@@ -1,5 +1,5 @@
 /* =========================================================
-   오늘몸 v2 — core: 상수 · 유틸 · 사전 · 저장소 · 샘플
+   바디체크 (v8) — core: 상수 · 유틸 · 사전 · 저장소 · 샘플
    (v1 기록 100% 호환 · 체중·인바디 / 수면 / 건강검진 추가)
    ========================================================= */
 window.HL = window.HL || {};
@@ -134,6 +134,8 @@ window.HL = window.HL || {};
   HL.SLEEP_PRESET = ['수면'];
 
   /* ---------------- 저장소 ---------------- */
+  HL.NAME = '바디체크';
+  HL.TAGLINE = '건강 · 컨디션 · 패턴';
   HL.KEY = 'healthlog:v1';
   HL.suppItemsFor = function (date) {
     const sets = (HL.state.supp.sets || []).slice().sort((a, b) => a.from < b.from ? -1 : 1);
@@ -202,7 +204,7 @@ window.HL = window.HL || {};
   /* 상태 */
   HL.defaultState = () => ({
     v: 2,
-    name: '오늘몸',
+    name: HL.NAME,
     entries: [],
     supp: { sets: [{ from: HL.addDays(HL.today(), -40), items: ['유산균', '비타민D', '오메가3', '철분'] }] },
     suppLog: {},
@@ -281,6 +283,8 @@ window.HL = window.HL || {};
   /* v1 → v2: '증상 · 수면' 기록을 수면 항목으로 옮기고 시간을 숫자로 보관 */
   HL.migrate = function (s) {
     let changed = false;
+    /* 앱 이름 변경(오늘몸 → 바디체크): 옛 기본값만 새 이름으로, 직접 바꾼 이름은 그대로 */
+    if (!s.name || s.name === '오늘몸') { s.name = HL.NAME; changed = true; }
     (s.entries || []).forEach(e => {
       if (!e || (e.cat !== 'symptom' && e.cat !== 'sleep')) return;
       if (e.cat === 'symptom' && e.name === '수면') {
@@ -490,7 +494,7 @@ window.HL = window.HL || {};
       ]
     };
     return {
-      v: 2, name: HL.state.name || '오늘몸', entries,
+      v: 2, name: HL.state.name || HL.NAME, entries,
       supp: { sets: [{ from: D(-40), items }] },
       suppLog, cycle, seeded: true,
       checkups: HL.SAMPLE_CHECKUPS ? HL.SAMPLE_CHECKUPS() : [],

@@ -1,5 +1,5 @@
 /* =========================================================
-   오늘몸 v1 — 달력 · 하루 기록
+   바디체크 (v8) — 달력 · 하루 기록
    ========================================================= */
 (function (HL) {
   'use strict';
@@ -305,7 +305,7 @@
     HL.renderCalendar();
     HL.renderDay();
     if (HL.renderPatterns) HL.renderPatterns();
-    $('#appName').textContent = HL.state.name || '오늘몸';
-    document.title = (HL.state.name || '오늘몸') + ' — 건강 · 컨디션 기록';
+    $('#appName').textContent = HL.state.name || HL.NAME;
+    document.title = (HL.state.name || HL.NAME) + ' — ' + HL.TAGLINE;
   };
 })(window.HL);
