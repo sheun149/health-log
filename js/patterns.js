@@ -485,10 +485,10 @@
       if (e.fatMass != null) bits.push('체지방량 ' + e.fatMass + 'kg');
       if (e.visceral != null) bits.push('내장지방 ' + e.visceral);
       if (e.memo) bits.push(e.memo);
-      return '<div class="dlrow wrow' + (e.photo ? '' : ' nophoto') + '" data-entry-id="' + e.id + '">' +
+      return '<div class="dlrow wrow" data-entry-id="' + e.id + '">' +
         (e.photo
           ? '<button class="wthumb" type="button" data-file="' + esc(e.photo.id) + '" data-thumb="' + esc(e.photo.id) + '" aria-label="인바디 결과지 열기"></button>'
-          : '') +
+          : '<span class="wthumb blank" aria-hidden="true"></span>') +
         '<div class="dl-when"><b>' + HL.md(e.date) + '</b> ' + esc(e.time || '') + '</div>' +
         '<div class="dl-what"><div class="nm">' + (e.weight != null ? e.weight + '<small>kg</small>' : '인바디') + '</div>' +
         '<div class="mt">' + bits.map(esc).join(' · ') + '</div></div>' +

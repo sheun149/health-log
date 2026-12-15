@@ -964,3 +964,5 @@ a { color: inherit; }
   color: #D9D6E4; background: rgba(255, 255, 255, .06);
 }
 .vw-hint b { color: #fff; }
+
+.wthumb.blank { background: transparent; border: 0; }
