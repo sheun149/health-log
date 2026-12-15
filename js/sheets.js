@@ -1,5 +1,5 @@
 /* =========================================================
-   바디체크 (v8) — 입력 시트 · 진료실 요약 · 설정 · 한 줄 입력
+   바디체크 (v12) — 입력 시트 · 진료실 요약 · 설정 · 한 줄 입력
    ========================================================= */
 (function (HL) {
   'use strict';
@@ -339,7 +339,91 @@
   };
 
   /* ---------------- 음성 ---------------- */
+  /* iOS Safari는 SpeechRecognition 인스턴스를 다시 쓰면 두 번째부터 결과를 못 준다.
+     → 누를 때마다 이전 인스턴스·타이머를 확실히 끊고 새로 만든다. */
+  const MIC_WAIT_FIRST = 6500, MIC_WAIT_IDLE = 7000, MIC_FINALIZE = 1300;
+  const MIC_AGAIN = '잘 못 들었어요 · 다시 누르거나 키보드 🎙️ 받아쓰기를 써보세요';
   let recog = null, listening = false;
+  let micBase = '', micFin = '', micInt = '', micHeard = false, micStopping = false, micNote = '';
+  let micWatch = null, micHide = null;
+
+  function micText() {
+    const seg = (micFin + ' ' + micInt).replace(/\s+/g, ' ').trim();
+    return [micBase, seg].filter(Boolean).join(' ');
+  }
+  function micPaint() {
+    const inp = $('#lineInput');
+    if (!inp) return;
+    const v = micText();
+    if (inp.value !== v) inp.value = v;
+  }
+  function micBanner(text) {
+    const l = $('#listen');
+    if (!l) return;
+    if (text != null) { const t = $('#listenText'); if (t) t.textContent = text; }
+    l.hidden = false;
+  }
+  function micHideIn(ms) {
+    if (micHide) { clearTimeout(micHide); micHide = null; }
+    const l = $('#listen');
+    if (ms == null) { if (l && !listening) l.hidden = true; return; }
+    micHide = setTimeout(() => { micHide = null; if (l && !listening) l.hidden = true; }, ms);
+  }
+  function micUI(on) {
+    const b = $('#micBtn');
+    if (!b) return;
+    b.classList.toggle('rec', !!on);
+    b.setAttribute('aria-label', on ? '음성 인식 멈추기' : '음성으로 한 줄 기록');
+  }
+  /* 무음·멈춤 워치독 — onresult가 한 번도 안 오거나 마지막 결과 뒤 멈추면 스스로 멈춘다 */
+  function micWatchArm(r, ms, kind) {
+    if (micWatch) { clearTimeout(micWatch); micWatch = null; }
+    micWatch = setTimeout(() => {
+      micWatch = null;
+      if (recog !== r || micStopping) return;
+      if (kind === 'final') { micFinish('end'); return; }  /* 확정 문장 뒤 onend가 안 와도 바로 마무리 */
+      micNote = MIC_AGAIN;
+      micStop(false);
+    }, ms);
+  }
+  /* 인스턴스·타이머·상태를 모두 끊는다 (새 인식 전 · 화면 숨김 · 종료) */
+  function micClear() {
+    if (micWatch) { clearTimeout(micWatch); micWatch = null; }
+    if (micHide) { clearTimeout(micHide); micHide = null; }
+    const r = recog; recog = null;
+    if (r) {
+      try { r.onstart = null; r.onresult = null; r.onerror = null; r.onend = null; } catch (e) {}
+      try { r.abort(); } catch (e) {}
+    }
+    listening = false; micStopping = false;
+    micBase = ''; micFin = ''; micInt = ''; micHeard = false; micNote = '';
+    micUI(false);
+  }
+  function micFinish(kind) {
+    const had = !!(micHeard && micText().trim());
+    const note = micNote;
+    micClear();
+    if (had) {
+      micBanner('이렇게 들렸어요 · ↑ 를 누르면 기록돼요');
+      micHideIn(2200);
+    } else {
+      micHideIn(null);
+    }
+    if (note) HL.toast(note);
+    else if (!had && kind === 'end') HL.toast('잘 못 들었어요 · 다시 눌러 말해 주세요');
+    else if (kind === 'error') HL.toast('음성 인식이 멈췄어요 · 키보드로 입력해 주세요');
+    else if (kind === 'user') HL.toast(had ? '음성으로 받아썼어요 · ↑ 로 저장' : '음성 인식을 멈췄어요');
+  }
+  function micStop(byUser) {
+    if (!recog || micStopping) return;
+    const r = recog;
+    micStopping = true;
+    micPaint();
+    try { r.stop(); } catch (e) { micFinish(byUser ? 'user' : 'timeout'); return; }
+    /* stop() 뒤 onend가 오지 않는 경우(iOS)를 대비한 2차 정리 */
+    setTimeout(() => { if (recog === r) micFinish(byUser ? 'user' : 'timeout'); }, 900);
+  }
+
   HL.initMic = function () {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     const btn = $('#micBtn');
@@ -350,49 +434,85 @@
         $('#lineInput').focus();
         return;
       }
-      if (listening) { try { recog.stop(); } catch (e) {} return; }
+      if (listening || micStopping) { micStop(true); return; }
+
+      micClear();  /* ① 이전 인스턴스 강제 정리 + 이전 배너 숨김 타이머 취소 */
+      let r;
       try {
-        recog = new SR();
-        recog.lang = 'ko-KR';
-        recog.interimResults = true;
-        recog.continuous = false;
-        recog.maxAlternatives = 1;
+        r = new SR();
+        r.lang = 'ko-KR';
+        r.interimResults = true;
+        r.continuous = false;
+        r.maxAlternatives = 1;
       } catch (e) {
         HL.toast('마이크를 열 수 없어요 · 키보드로 입력해 주세요');
         return;
       }
-      listening = true;
-      btn.classList.add('rec');
-      $('#listen').hidden = false;
-      $('#listenText').textContent = '듣고 있어요… 말씀해 주세요';
-      let finalText = '';
-      recog.onresult = ev => {
-        let interim = '';
-        for (let i = ev.resultIndex; i < ev.results.length; i++) {
-          const r = ev.results[i];
-          if (r.isFinal) finalText += r[0].transcript;
-          else interim += r[0].transcript;
+      const inp = $('#lineInput');
+      micBase = inp ? inp.value.trim() : '';
+      micFin = ''; micInt = ''; micHeard = false; micStopping = false; micNote = '';
+      recog = r; listening = true;
+      micUI(true);
+      micBanner('듣고 있어요… 말씀해 주세요');
+      micWatchArm(r, MIC_WAIT_FIRST);
+
+      r.onstart = () => {
+        if (recog !== r) return;
+        micWatchArm(r, MIC_WAIT_FIRST);
+      };
+      r.onresult = ev => {
+        if (recog !== r) return;
+        micHeard = true;
+        micFin = ''; micInt = '';
+        const rs = (ev && ev.results) || [];
+        for (let i = 0; i < rs.length; i++) {
+          const res = rs[i];
+          if (!res) continue;
+          const t = (res[0] && res[0].transcript) || '';
+          if (res.isFinal) micFin += t; else micInt += t;
         }
-        $('#listenText').textContent = (finalText || interim || '듣고 있어요…');
-        if (finalText) $('#lineInput').value = finalText;
+        micPaint();   /* 확정 전 interim도 입력칸에 바로 반영 */
+        micBanner((micFin + ' ' + micInt).replace(/\s+/g, ' ').trim() || '듣고 있어요… 말씀해 주세요');
+        /* 확정 문장만 남았으면(iOS가 onend를 안 보낼 때 대비) 곷 마무리 타이머 */
+        if (micFin && !micInt.replace(/\s+/g, '')) micWatchArm(r, MIC_FINALIZE, 'final');
+        else micWatchArm(r, MIC_WAIT_IDLE);
       };
-      recog.onerror = ev => {
-        const map = { 'not-allowed': '마이크 권한이 필요해요 · 설정에서 허용해 주세요', 'no-speech': '잘 못 들었어요 · 다시 눌러 주세요', 'service-not-allowed': '이 환경에서는 음성 인식을 쓸 수 없어요' };
-        HL.toast(map[ev.error] || '음성 인식이 멈췄어요 · 키보드로 입력해 주세요');
+      r.onerror = ev => {
+        if (recog !== r) return;
+        const err = (ev && ev.error) || '';
+        const map = {
+          'not-allowed': '마이크 권한이 필요해요 · 설정에서 허용해 주세요',
+          'service-not-allowed': '이 환경에서는 음성 인식을 쓸 수 없어요 · 키보드로 입력해 주세요',
+          'audio-capture': '마이크를 찾지 못했어요 · 통화·녹음 중인 앱이 있는지 확인해 주세요',
+          'network': '음성 인식 서버에 연결하지 못했어요 · 잠시 뒤 다시 눌러 주세요',
+          'no-speech': MIC_AGAIN,
+          'aborted': ''
+        };
+        micNote = map[err] != null ? map[err] : '음성 인식이 멈췄어요 · 키보드로 입력해 주세요';
+        micStopping = true;
+        setTimeout(() => { if (recog === r) micFinish(err === 'aborted' ? 'user' : 'error'); }, 400);
       };
-      recog.onend = () => {
-        listening = false;
-        btn.classList.remove('rec');
-        if (finalText) {
-          $('#listenText').textContent = '이렇게 들렸어요 · ↑ 를 누르면 기록돼요';
-          setTimeout(() => { $('#listen').hidden = true; }, 2200);
-        } else {
-          $('#listen').hidden = true;
-        }
+      r.onend = () => {
+        if (recog !== r) return;
+        micFinish(micStopping ? 'user' : 'end');
       };
-      try { recog.start(); } catch (e) {
-        listening = false; btn.classList.remove('rec'); $('#listen').hidden = true;
+      try { r.start(); } catch (e) {
+        micClear();
+        micHideIn(null);
+        HL.toast('음성 인식을 시작할 수 없어요 · 잠시 뒤 다시 눌러 주세요');
+        return;
       }
+    });
+
+    /* 화면을 떠나거나 앱이 가려지면 마이크 세션을 확실히 끊는다 */
+    const killMic = () => {
+      if (!recog && !listening) return;
+      micClear();
+      micHideIn(null);
+    };
+    window.addEventListener('pagehide', killMic);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') killMic();
     });
   };
 
