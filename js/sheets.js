@@ -313,6 +313,7 @@
         name: it.name || '', tags: (it.tags || []).slice(), detail: it.detail || '',
         intensity: it.intensity || '', src: 'line', memo: ''
       };
+      let skip = false;   /* 이미 있는 기록에 합쳤으면 새로 만들지 않는다 */
       if (it.cat === 'bp') { e.sys = it.sys; e.dia = it.dia; if (it.pulse) e.pulse = it.pulse; e.tags = ['혈압']; }
       if (it.cat === 'weight') {
         e.tags = ['체중', '인바디'];
@@ -324,14 +325,53 @@
       }
       if (it.cat === 'sleep') {
         e.tags = ['수면'];
-        e.hours = it.hours != null ? it.hours : null;
-        e.detail = it.hours != null ? HL.fmtHours(it.hours) : (it.detail || '');
         e.wakes = it.wakes != null ? it.wakes : null;
         e.quality = it.quality || '';
-        if (it.sleepStart) e.sleepStart = it.sleepStart;
-        if (it.sleepEnd) e.sleepEnd = it.sleepEnd;
+        const oneSide = !!(it.sleepStart || it.sleepEnd) && !(it.sleepStart && it.sleepEnd);
+        if (it.hours == null && oneSide) {
+          /* v16 — 단독 기상·취침: 같은 날 반대쪽만 있는 기록을 찾아 합쳐 총 수면 시간을 계산한다 */
+          const iHaveStart = !!it.sleepStart;
+          const cand = HL.state.entries.filter(x => x.cat === 'sleep' && x.date === today && x.hours == null &&
+            (iHaveStart ? (!x.sleepStart && x.sleepEnd) : (x.sleepStart && !x.sleepEnd))).slice(-1)[0];
+          const start = iHaveStart ? it.sleepStart : (cand ? cand.sleepStart : null);
+          const end = iHaveStart ? (cand ? cand.sleepEnd : null) : it.sleepEnd;
+          const span = cand ? HL.sleepDuration(start, end) : null;
+          if (cand && span) {
+            cand.sleepStart = span.start; cand.sleepEnd = span.end;
+            cand.hours = span.hours; cand.detail = HL.fmtHours(span.hours);
+            if (it.quality) cand.quality = it.quality;
+            if (it.wakes != null) cand.wakes = it.wakes;
+            cand.time = span.end;
+            skip = true;
+            added.push(cand);
+          } else {
+            e.hours = null;
+            if (it.sleepStart) e.sleepStart = it.sleepStart;
+            if (it.sleepEnd) e.sleepEnd = it.sleepEnd;
+            e.detail = it.sleepStart ? '취침 ' + it.sleepStart : '기상 ' + it.sleepEnd;
+          }
+        } else {
+          /* 잠든·일어난 시각이 둘 다 잡힌 경우 — 같은 날 한쪽만 있던 기록이 같은 시각이면 그 기록을 완성한다 */
+          const cand = HL.state.entries.filter(x => x.cat === 'sleep' && x.date === today && x.hours == null &&
+            ((x.sleepStart && !x.sleepEnd) || (!x.sleepStart && x.sleepEnd)) &&
+            ((it.sleepStart && x.sleepStart === it.sleepStart) || (it.sleepEnd && x.sleepEnd === it.sleepEnd))).slice(-1)[0];
+          if (cand) {
+            cand.sleepStart = it.sleepStart; cand.sleepEnd = it.sleepEnd;
+            cand.hours = it.hours; cand.detail = HL.fmtHours(it.hours);
+            if (it.quality) cand.quality = it.quality;
+            if (it.wakes != null) cand.wakes = it.wakes;
+            if (it.time) cand.time = it.time;
+            skip = true;
+            added.push(cand);
+          } else {
+            e.hours = it.hours != null ? it.hours : null;
+            e.detail = it.hours != null ? HL.fmtHours(it.hours) : (it.detail || '');
+            if (it.sleepStart) e.sleepStart = it.sleepStart;
+            if (it.sleepEnd) e.sleepEnd = it.sleepEnd;
+          }
+        }
       }
-      HL.state.entries.push(e); added.push(e);
+      if (!skip) { HL.state.entries.push(e); added.push(e); }
     });
 
     let suppMsg = '';
@@ -363,7 +403,9 @@
     const parts = [];
     added.forEach(e => parts.push(HL.CAT[e.cat].short + ' ' + (e.cat === 'bp' ? e.sys + '/' + e.dia
       : e.cat === 'weight' ? (e.weight != null ? e.weight + 'kg' : '인바디')
-      : e.cat === 'sleep' ? HL.fmtHours(e.hours)
+      : e.cat === 'sleep' ? (e.hours != null
+        ? HL.fmtHours(e.hours) + (e.sleepStart && e.sleepEnd ? ' (' + e.sleepStart + ' → ' + e.sleepEnd + ')' : '')
+        : HL.sleepLabel(e))
       : e.name) + (e.cat === 'symptom' && e.intensity ? ' ' + e.intensity : '')));
     if (suppMsg) parts.push(suppMsg);
     if (perMsg) parts.push(perMsg);

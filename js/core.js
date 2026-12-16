@@ -75,13 +75,17 @@ window.HL = window.HL || {};
     { cat: 'exercise', words: ['요가'], name: '요가', tags: ['운동'] },
     { cat: 'exercise', words: ['스트레칭', '스트레치'], name: '스트레칭', tags: ['운동'] },
     { cat: 'exercise', words: ['수영'], name: '수영', tags: ['운동', '유산소'] },
+    { cat: 'exercise', words: ['홈트', '홈 트', '홈트레이닝'], name: '홈트', tags: ['운동', '홈트'] },
+    { cat: 'exercise', words: ['러닝', '달리기'], name: '러닝', tags: ['운동', '유산소'] },
 
     /* 증상 · 컨디션 */
     { cat: 'symptom', words: ['눈 가려움', '눈가려움', '눈 간지', '눈이 간지', '눈 간지러', '눈시림', '눈 시림', '눈이 시', '눈 붓'], name: '눈 가려움', tags: ['눈가려움', '알레르기'] },
     { cat: 'symptom', words: ['코막힘', '코 막힘', '코가 막', '코막혀', '코 막혀', '코가 막혀', '코 답답'], name: '코막힘', tags: ['코막힘', '비염'] },
     { cat: 'symptom', words: ['재채기'], name: '재채기', tags: ['재채기', '비염'] },
     { cat: 'symptom', words: ['콧물', '코 훌쩍', '물콧물'], name: '콧물', tags: ['콧물', '비염'] },
-    { cat: 'symptom', words: ['불면', '잠이 안', '잠 안', '잠을 못', '잠못', '뒤척', '자다 깨', '잠 깨', '잠깨', '자주 깨', '자꾸 깨', '자다가 깨'], name: '불면', tags: ['불면', '수면'] },
+    { cat: 'symptom', words: ['기침'], name: '기침', tags: ['기침', '비염'] },
+    { cat: 'symptom', words: ['가래'], name: '가래', tags: ['가래', '비염'] },
+    { cat: 'symptom', words: ['불면', '잠이 안', '잠 안', '잠을 못', '잠못', '뒤척', '자다 깨', '잠 깨', '잠깨', '자주 깨', '자꾸 깨', '자다가 깨', '자다 깸', '못 자다', '못 자', '못잤', '못 잤', '한참 못', '잠귀', '설쳤', '설쳐', '새벽에 깼', '잠이 얕'], name: '불면', tags: ['불면', '수면'] },
     { cat: 'symptom', words: ['어깨 담', '어깨담', '어깨 뭉', '어깨뭉', '어깨가 뭉', '어깨 결', '어깨결', '어깨가 결', '어깨 뻐근', '어깨뻐근', '어깨가 뻐근', '어깨 아프', '어깨아프', '어깨가 아프',
       '담 결', '담결', '목 담', '목담', '목 뻐근', '목뻐근', '목이 뻐근', '뒷목 뻐근', '뒷목뻐근', '뒷목',
       '목 결', '목결', '목이 결', '목 결리', '목이 결리', '목 아프', '목아프', '목이 아프', '승모근'],
@@ -113,6 +117,7 @@ window.HL = window.HL || {};
     { cat: 'caffeine', words: ['디카페인 라떼', '디카페인라떼', '디카페인'], name: '디카페인 라떼', tags: ['카페인', '디카페인', '1잔'] },
     { cat: 'caffeine', words: ['아메리카노', '아아', '커피', '라떼', '카페인', '카페 '], name: '아메리카노', tags: ['카페인', '1잔'] },
     { cat: 'caffeine', words: ['녹차'], name: '녹차', tags: ['카페인', '1잔'] },
+    { cat: 'caffeine', words: ['홍차'], name: '홍차', tags: ['카페인', '1잔'] },
 
     /* 약 */
     { cat: 'med', words: ['소청룡탕'], name: '소청룡탕', tags: ['한약'] },
@@ -279,6 +284,21 @@ window.HL = window.HL || {};
     if (h == null || !isFinite(h)) return '-';
     return (Math.round(h * 10) / 10) + 'h';
   };
+  /* v16 — 잠든·일어난 시각 중 하나만 있는 수면 기록도 NaN 없이 예쁘게 */
+  HL.sleepLabel = function (e) {        /* 칩 · 목록 · 토스트용 */
+    const h = HL.sleepHours(e);
+    if (h != null) return HL.fmtHours(h);
+    if (e && e.sleepStart && !e.sleepEnd) return '취침 ' + HL.fmtTime(e.sleepStart);
+    if (e && e.sleepEnd && !e.sleepStart) return '기상 ' + HL.fmtTime(e.sleepEnd);
+    return '-';
+  };
+  HL.sleepBand = function (e) {         /* 달력 띠용 (짧게) */
+    const h = HL.sleepHours(e);
+    if (h != null) return HL.fmtHoursShort(h);
+    if (e && e.sleepStart && !e.sleepEnd) return '취침 ' + HL.fmtTime(e.sleepStart);
+    if (e && e.sleepEnd && !e.sleepStart) return '기상 ' + HL.fmtTime(e.sleepEnd);
+    return '-';
+  };
 
   /* ---------------- 잠든 · 일어난 시각 (v15) ---------------- */
   HL.timeToMin = function (t) {
@@ -414,7 +434,7 @@ window.HL = window.HL || {};
     if (!e) return '';
     if (e.cat === 'bp') return (e.sys || '') + '/' + (e.dia || '');
     if (e.cat === 'weight') return (e.weight != null ? e.weight + 'kg' : '인바디');
-    if (e.cat === 'sleep') return HL.fmtHours(HL.sleepHours(e));
+    if (e.cat === 'sleep') return HL.sleepLabel(e);
     return e.name || (HL.CAT[e.cat] || {}).label || '';
   };
 

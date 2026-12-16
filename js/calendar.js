@@ -50,7 +50,7 @@
   function bandOf(e) {
     if (e.cat === 'bp') return { cat: 'bp', text: (e.sys || '') + '/' + (e.dia || ''), num: true };
     if (e.cat === 'weight') return { cat: 'weight', text: HL.weightBand(e), num: true };
-    if (e.cat === 'sleep') return { cat: 'sleep', text: HL.fmtHoursShort(HL.sleepHours(e)), num: true };
+    if (e.cat === 'sleep') return { cat: 'sleep', text: HL.sleepBand(e), num: HL.sleepHours(e) != null };
     return { cat: e.cat, text: e.name || HL.entryLabel(e) };
   }
 
@@ -76,7 +76,7 @@
     const wt = list.filter(e => e.cat === 'weight').slice(-1)[0];
     if (wt) out.push({ cat: 'weight', text: HL.weightBand(wt), num: true });
     const slp = list.filter(e => e.cat === 'sleep').slice(-1)[0];
-    if (slp) out.push({ cat: 'sleep', text: HL.fmtHoursShort(HL.sleepHours(slp)), num: true });
+    if (slp) out.push({ cat: 'sleep', text: HL.sleepBand(slp), num: HL.sleepHours(slp) != null });
     const sym = list.filter(e => e.cat === 'symptom' && e.name !== '수면');
     if (sym.length) out.push({ cat: 'symptom', text: sym[0].name });
     const sc = HL.suppCount(date);
@@ -334,7 +334,7 @@
       else if (e.muscle != null) bits.push('골격근 ' + e.muscle + 'kg');
       if (e.memo) bits.push(e.memo);
     } else if (e.cat === 'sleep') {
-      main = HL.fmtHours(HL.sleepHours(e));
+      main = HL.sleepLabel(e);
       const q = [e.quality, e.wakes != null ? '깬 ' + e.wakes + '번' : ''].filter(Boolean).join(' ');
       if (q) bits.push(q);
       if (e.memo) bits.push(e.memo);
