@@ -87,6 +87,7 @@
 
     const cat = draft.cat;
     const fixedName = cat === 'weight' || cat === 'sleep' || cat === 'bp';
+    if ($('#dateRow')) $('#dateRow').hidden = cat === 'sleep';   /* v17 — 수면은 잠든·일어난 날짜로 대신 */
     $('#nameField').hidden = fixedName;
     $('#bpFields').hidden = cat !== 'bp';
     $('#weightFields').hidden = cat !== 'weight';
@@ -104,26 +105,50 @@
     document.querySelectorAll('#fIntensity button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.intensity || '보통')));
     document.querySelectorAll('#fFood button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.food || '야식')));
     document.querySelectorAll('#fQuality button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.quality || '보통')));
+    /* v17 — 수면 날짜 기본값은 시트를 연 날짜 */
+    if (cat === 'sleep') {
+      const base = $('#fDate').value || draft.date || HL.today();
+      if (!$('#fSleepEndDate').value) $('#fSleepEndDate').value = draft.sleepEndDate || base;
+      if (!$('#fSleepStartDate').value) $('#fSleepStartDate').value = draft.sleepStartDate || base;
+    }
     sleepCalc();
     photoPreview();
   }
 
-  /* v15 — 잠든·일어난 시간을 넣으면 수면 시간(시간·분)을 자동으로 채운다 */
+  /* v15 — 잠든·일어난 때를 넣으면 수면 시간(시간·분)을 자동으로 채운다
+     v17 — 날짜까지 반영(12/15 23:30 → 12/16 07:00 = 7시간 30분).
+            같은 날 23:30 → 07:00이면 잠든 날짜를 전날로 자동으로 맞춘다. */
   function sleepCalc() {
     const box = $('#sleepCalc');
     if (!box) return;
     if (!draft || draft.cat !== 'sleep') { box.hidden = true; box.textContent = ''; return; }
-    const s = $('#fSleepStart').value, e = $('#fSleepEnd').value;
-    const span = HL.sleepDuration(s, e);
+    const st = $('#fSleepStart').value, et = $('#fSleepEnd').value;
+    const sdEl = $('#fSleepStartDate'), edEl = $('#fSleepEndDate');
+    if (!st || !et) { box.hidden = true; box.textContent = ''; return; }
+    const fallback = $('#fDate').value || draft.date || HL.today();
+    let ed = edEl.value || fallback;
+    let sd = sdEl.value || ed;
+    let flipped = false;
+    if (sd === ed && HL.timeToMin(st) >= HL.timeToMin(et)) {
+      if (draft.startManual) {
+        box.hidden = false;
+        box.textContent = '잠든 때가 일어난 때보다 늦어요 · 날짜를 확인해 주세요';
+        return;
+      }
+      sd = HL.addDays(ed, -1); sdEl.value = sd; flipped = true; draft.autoFlipped = true;
+    }
+    const span = HL.sleepSpan(sd, st, ed, et);
     if (!span) {
-      box.hidden = true; box.textContent = '';
-      if (s && e) { box.hidden = false; box.textContent = '잠든·일어난 시간을 확인해 주세요'; }
+      box.hidden = false;
+      box.textContent = '자는 때와 깬 때를 확인해 주세요 (20시간을 넘으면 저장되지 않아요)';
       return;
     }
     $('#fHours').value = Math.floor(span.mins / 60);
     $('#fMins').value = span.mins % 60;
     box.hidden = false;
-    box.textContent = (span.cross ? '자정을 넘겨 ' : '') + HL.fmtHours(span.hours) + '으로 계산했어요';
+    box.textContent = (sd !== ed ? HL.md(sd) + ' ' + st + ' → ' + HL.md(ed) + ' ' + et : st + ' → ' + et) +
+      ' · ' + (span.cross ? '자정을 넘겨 ' : '') + HL.fmtHours(span.hours) +
+      (draft.autoFlipped ? ' (잠든 날짜를 전날로 맞췄어요)' : '');
   }
 
   HL.openEntry = function (opt) {
@@ -145,6 +170,10 @@
         mins: e.cat === 'sleep' && h != null ? Math.round((h - Math.floor(h)) * 60) : '',
         sleepStart: e.cat === 'sleep' ? (e.sleepStart || '') : '',
         sleepEnd: e.cat === 'sleep' ? (e.sleepEnd || '') : '',
+        sleepStartDate: (e.cat === 'sleep' && e.sleepStart) ? (HL.sleepStartDateOf(e) || '') : '',
+        sleepEndDate: (e.cat === 'sleep' && e.sleepEnd) ? (HL.sleepEndDateOf(e) || '')
+          : (e.cat === 'sleep' && e.sleepStart ? HL.addDays(HL.sleepStartDateOf(e) || e.date, 1) : ''),
+        startManual: true,
         wakes: e.wakes != null ? e.wakes : '', quality: e.quality || '보통',
         photo: e.photo ? Object.assign({}, e.photo) : null, photoDirty: false,
         ref: e.ref || null, src: e.src || '', part: e.part || ''
@@ -156,7 +185,8 @@
         id: null, cat: opt.cat || 'symptom', date: opt.date || HL.state.selected || HL.today(), time: opt.time || HL.nowTime(),
         name: '', intensity: '보통', food: '야식', sys: '', dia: '', pulse: '', rx: '', cost: '', next: '', memo: '', detail: '', tags: [],
         weight: '', muscle: '', fatPct: '', fatMass: '', visceral: '',
-        hours: '', mins: '', sleepStart: '', sleepEnd: '', wakes: '', quality: '보통', photo: null, photoDirty: false
+        hours: '', mins: '', sleepStart: '', sleepEnd: '', wakes: '', quality: '보통', photo: null, photoDirty: false,
+        sleepStartDate: '', sleepEndDate: '', startManual: false
       };
       $('#entryTitle').textContent = '기록 추가';
       $('#entryDel').hidden = true;
@@ -172,14 +202,16 @@
     $('#fVisceral').value = draft.visceral;
     $('#fHours').value = draft.hours; $('#fMins').value = draft.mins; $('#fWakes').value = draft.wakes;
     $('#fSleepStart').value = draft.sleepStart || ''; $('#fSleepEnd').value = draft.sleepEnd || '';
+    $('#fSleepStartDate').value = draft.sleepStartDate || draft.date;
+    $('#fSleepEndDate').value = draft.sleepEndDate || draft.date;
     paintEntryForm();
     HL.openSheet('entrySheet');
     $('#entrySheet').scrollTop = 0;
   };
 
   function saveEntry() {
-    const date = $('#fDate').value || HL.today();
-    const time = $('#fTime').value || HL.nowTime();
+    let date = $('#fDate').value || HL.today();
+    let time = $('#fTime').value || HL.nowTime();
     const cat = draft.cat;
     let name = $('#fName').value.trim();
     let sys = +$('#fSys').value, dia = +$('#fDia').value, pulse = +$('#fPulse').value;
@@ -202,13 +234,27 @@
       const w = parseFloat($('#fWeight').value);
       if (!(w >= 25 && w <= 220)) { HL.toast('체중을 확인해 주세요 (예: 52.4kg)'); $('#fWeight').focus(); return; }
     }
+    /* v17 — 잠든 날짜·시각 ~ 일어난 날짜·시각. 기록의 날짜(e.date)는 일어난(기상) 날짜 */
+    let sleep = null;
     if (cat === 'sleep') {
-      const span = HL.sleepDuration($('#fSleepStart').value, $('#fSleepEnd').value);
-      const hh = parseFloat($('#fHours').value), mm = parseFloat($('#fMins').value) || 0;
-      if ($('#fSleepStart').value && $('#fSleepEnd').value && !span) {
-        HL.toast('잠든·일어난 시간을 확인해 주세요'); $('#fSleepStart').focus(); return;
+      const st = $('#fSleepStart').value || '', et = $('#fSleepEnd').value || '';
+      let sd = $('#fSleepStartDate').value || '', ed = $('#fSleepEndDate').value || '';
+      if (!ed && !sd) { ed = date; sd = date; }
+      if (!ed) ed = sd;
+      if (!sd) sd = ed;
+      if (st && et && sd === ed && HL.timeToMin(st) >= HL.timeToMin(et)) sd = HL.addDays(ed, -1);
+      const span = (st && et) ? HL.sleepSpan(sd, st, ed, et) : null;
+      if (st && et && !span) {
+        HL.toast('자는 때와 깬 때를 확인해 주세요 (20시간을 넘으면 저장되지 않아요)');
+        $('#fSleepStart').focus(); return;
       }
-      if (!span && !((hh >= 0 && hh <= 20) || mm > 0)) { HL.toast('수면 시간을 적어 주세요 (잠든·일어난 시간을 넣으면 자동으로 계산돼요)'); $('#fHours').focus(); return; }
+      const hh = parseFloat($('#fHours').value), mm = parseFloat($('#fMins').value) || 0;
+      if (!st && !et && !((hh >= 0 && hh <= 20) || mm > 0)) {
+        HL.toast('수면 시간을 적어 주세요 (잠든·일어난 때를 넣으면 자동으로 계산돼요)'); $('#fHours').focus(); return;
+      }
+      sleep = { st: st, et: et, sd: sd, ed: ed, span: span };
+      date = et ? ed : (st ? sd : ed);
+      time = et || st || time;
     }
     const C = HL.CAT[cat];
     const e = {
@@ -236,15 +282,24 @@
       if (draft.photo && draft.photo.id) e.photo = { id: draft.photo.id, name: draft.photo.name || '', type: draft.photo.type || '', size: draft.photo.size || 0 };
     }
     if (cat === 'sleep') {
-      const ss = $('#fSleepStart').value || '', se = $('#fSleepEnd').value || '';
-      const span = HL.sleepDuration(ss, se);
-      const hh = span ? Math.floor(span.mins / 60) : (parseFloat($('#fHours').value) || 0);
-      const mm = span ? span.mins % 60 : (parseFloat($('#fMins').value) || 0);
+      const sp = sleep.span;
       e.tags = ['수면'];
-      e.hours = Math.round((hh + mm / 60) * 100) / 100;
-      e.detail = HL.fmtHours(e.hours);
-      if (span) { e.sleepStart = span.start; e.sleepEnd = span.end; }
-      else if (ss && se) { e.sleepStart = ss; e.sleepEnd = se; }
+      if (sleep.st && sleep.et) {
+        e.date = sleep.ed; e.sleepStartDate = sleep.sd; e.sleepEndDate = sleep.ed;
+        e.sleepStart = sleep.st; e.sleepEnd = sleep.et;
+        e.hours = sp.hours; e.detail = HL.fmtHours(sp.hours);
+      } else if (sleep.st) {
+        e.date = sleep.sd; e.sleepStartDate = sleep.sd;
+        e.sleepStart = sleep.st; e.hours = null; e.detail = '취침 ' + sleep.st;
+      } else if (sleep.et) {
+        e.date = sleep.ed; e.sleepEndDate = sleep.ed;
+        e.sleepEnd = sleep.et; e.hours = null; e.detail = '기상 ' + sleep.et;
+      } else {
+        const hh = parseFloat($('#fHours').value) || 0, mm = parseFloat($('#fMins').value) || 0;
+        e.date = sleep.ed;
+        e.hours = Math.round((hh + mm / 60) * 100) / 100;
+        e.detail = HL.fmtHours(e.hours);
+      }
       e.wakes = $('#fWakes').value === '' ? null : +$('#fWakes').value;
       e.quality = (document.querySelector('#fQuality .is-on') || {}).getAttribute ? document.querySelector('#fQuality .is-on').getAttribute('data-v') : '보통';
     }
@@ -277,7 +332,11 @@
     HL.renderAll();
     setTimeout(() => { HL.state.newIds = []; }, 2600);
     HL.toast((draft.id ? '수정했어요 · ' : '기록했어요 · ') + HL.CAT[cat].short + ' ' +
-      (cat === 'bp' ? sys + '/' + dia : cat === 'weight' ? e.weight + 'kg' : cat === 'sleep' ? HL.fmtHours(e.hours) : name));
+      (cat === 'bp' ? sys + '/' + dia : cat === 'weight' ? e.weight + 'kg'
+        : cat === 'sleep' ? (e.hours != null
+          ? HL.fmtHours(e.hours) + (HL.sleepRange(e) ? ' (' + HL.sleepRange(e) + ')' : '')
+          : HL.sleepLabel(e))
+        : name));
   }
 
   function deleteEntry() {
@@ -298,6 +357,22 @@
   }
 
   /* ---------------- 한 줄 입력 ---------------- */
+  /* v17 — 취침만/기상만 있던 기록에 반대쪽을 채워 기간을 완성한다.
+     날짜 후보(문장에서 잡은 날짜 → 기록에 저장된 날짜)를 차례로 맞춰 보고 20시간 안에 드는 짝을 쓴다
+     (예: 12/15 23:30 취침 + 12/16 07:00 기상 = 7시간 30분). */
+  function fillPartial(cand, st, en, sd, ed) {
+    const st2 = st || cand.sleepStart, en2 = en || cand.sleepEnd;
+    const S = [sd, cand.sleepStartDate, cand.date, HL.addDays(cand.date, -1)].filter(Boolean);
+    const E = [ed, cand.sleepEndDate, cand.date, HL.addDays(cand.date, 1)].filter(Boolean);
+    for (let i = 0; i < S.length; i++) {
+      for (let j = 0; j < E.length; j++) {
+        const span = HL.sleepSpan(S[i], st2, E[j], en2);
+        if (span) return { span: span, sd: S[i], ed: E[j] };
+      }
+    }
+    return null;
+  }
+
   HL.submitLine = function (text) {
     const parsed = HL.parseLine(text);
     if (!parsed.matched) {
@@ -327,48 +402,54 @@
         e.tags = ['수면'];
         e.wakes = it.wakes != null ? it.wakes : null;
         e.quality = it.quality || '';
-        const oneSide = !!(it.sleepStart || it.sleepEnd) && !(it.sleepStart && it.sleepEnd);
-        if (it.hours == null && oneSide) {
-          /* v16 — 단독 기상·취침: 같은 날 반대쪽만 있는 기록을 찾아 합쳐 총 수면 시간을 계산한다 */
-          const iHaveStart = !!it.sleepStart;
-          const cand = HL.state.entries.filter(x => x.cat === 'sleep' && x.date === today && x.hours == null &&
-            (iHaveStart ? (!x.sleepStart && x.sleepEnd) : (x.sleepStart && !x.sleepEnd))).slice(-1)[0];
-          const start = iHaveStart ? it.sleepStart : (cand ? cand.sleepStart : null);
-          const end = iHaveStart ? (cand ? cand.sleepEnd : null) : it.sleepEnd;
-          const span = cand ? HL.sleepDuration(start, end) : null;
-          if (cand && span) {
-            cand.sleepStart = span.start; cand.sleepEnd = span.end;
-            cand.hours = span.hours; cand.detail = HL.fmtHours(span.hours);
-            if (it.quality) cand.quality = it.quality;
-            if (it.wakes != null) cand.wakes = it.wakes;
-            cand.time = span.end;
-            skip = true;
-            added.push(cand);
-          } else {
-            e.hours = null;
-            if (it.sleepStart) e.sleepStart = it.sleepStart;
-            if (it.sleepEnd) e.sleepEnd = it.sleepEnd;
-            e.detail = it.sleepStart ? '취침 ' + it.sleepStart : '기상 ' + it.sleepEnd;
-          }
+        const st = it.sleepStart || null, en = it.sleepEnd || null;
+        const sd0 = it.sleepStartDate || null, ed0 = it.sleepEndDate || null;
+        /* v17 — 반대쪽만 있는 기록과 짜 맞춘다.
+           기상만 말했는데 오늘 잠든 기록이 없으면 전날(12/15) 취침 기록을 찾아 오늘 기록으로 완성한다. */
+        const oneSide = HL.state.entries.filter(x => x.cat === 'sleep' && x.hours == null &&
+          ((x.sleepStart && !x.sleepEnd) || (!x.sleepStart && x.sleepEnd)));
+        const near = arr => arr.slice(-1)[0] || null;
+        let cand = null;
+        if (st && en) {
+          cand = near(oneSide.filter(x => (x.sleepStart === st || x.sleepEnd === en) &&
+            (x.date === ed0 || x.date === today || x.date === sd0)));
+        } else if (st) {           /* 취침만 — 기상만 있는 기록과 */
+          cand = near(oneSide.filter(x => !x.sleepStart && x.sleepEnd &&
+            (x.date === sd0 || x.date === today || x.date === ed0)));
+        } else if (en) {           /* 기상만 — 오늘 잠든 기록 → 전날 잠든 기록 순 */
+          const wk = ed0 || today;
+          cand = near(oneSide.filter(x => x.sleepStart && !x.sleepEnd && x.date === wk)) ||
+                 near(oneSide.filter(x => x.sleepStart && !x.sleepEnd && x.date === HL.addDays(wk, -1)));
+        }
+        const filled = cand ? fillPartial(cand, st, en, sd0, ed0) : null;
+        if (filled) {
+          cand.date = filled.ed;
+          cand.sleepStartDate = filled.sd; cand.sleepEndDate = filled.ed;
+          cand.sleepStart = filled.span.start; cand.sleepEnd = filled.span.end;
+          cand.hours = filled.span.hours; cand.detail = HL.fmtHours(filled.span.hours);
+          cand.time = filled.span.end;
+          if (it.quality) cand.quality = it.quality;
+          if (it.wakes != null) cand.wakes = it.wakes;
+          skip = true;
+          added.push(cand);
+        } else if (st && en) {
+          const sd = sd0 || ed0 || today, ed = ed0 || sd;
+          const span = HL.sleepSpan(sd, st, ed, en);
+          e.date = ed;
+          e.sleepStartDate = sd; e.sleepEndDate = ed;
+          e.sleepStart = st; e.sleepEnd = en;
+          e.hours = span ? span.hours : (it.hours != null ? it.hours : null);
+          e.detail = e.hours != null ? HL.fmtHours(e.hours) : (it.detail || '');
+          e.time = en;
+        } else if (st) {
+          e.date = sd0 || today; e.sleepStartDate = e.date;
+          e.sleepStart = st; e.hours = null; e.detail = '취침 ' + st; e.time = st;
+        } else if (en) {
+          e.date = ed0 || today; e.sleepEndDate = e.date;
+          e.sleepEnd = en; e.hours = null; e.detail = '기상 ' + en; e.time = en;
         } else {
-          /* 잠든·일어난 시각이 둘 다 잡힌 경우 — 같은 날 한쪽만 있던 기록이 같은 시각이면 그 기록을 완성한다 */
-          const cand = HL.state.entries.filter(x => x.cat === 'sleep' && x.date === today && x.hours == null &&
-            ((x.sleepStart && !x.sleepEnd) || (!x.sleepStart && x.sleepEnd)) &&
-            ((it.sleepStart && x.sleepStart === it.sleepStart) || (it.sleepEnd && x.sleepEnd === it.sleepEnd))).slice(-1)[0];
-          if (cand) {
-            cand.sleepStart = it.sleepStart; cand.sleepEnd = it.sleepEnd;
-            cand.hours = it.hours; cand.detail = HL.fmtHours(it.hours);
-            if (it.quality) cand.quality = it.quality;
-            if (it.wakes != null) cand.wakes = it.wakes;
-            if (it.time) cand.time = it.time;
-            skip = true;
-            added.push(cand);
-          } else {
-            e.hours = it.hours != null ? it.hours : null;
-            e.detail = it.hours != null ? HL.fmtHours(it.hours) : (it.detail || '');
-            if (it.sleepStart) e.sleepStart = it.sleepStart;
-            if (it.sleepEnd) e.sleepEnd = it.sleepEnd;
-          }
+          e.hours = it.hours != null ? it.hours : null;
+          e.detail = it.detail || '';
         }
       }
       if (!skip) { HL.state.entries.push(e); added.push(e); }
@@ -394,8 +475,10 @@
       if (last) { last.end = today; perMsg = '생리 종료 기록'; }
     }
 
-    HL.state.month = today.slice(0, 7);
-    HL.state.selected = today;
+    /* 기록이 전날(어젯밤 취침)에 들어갔으면 그 날짜를 보여 준다 */
+    const focus = added.length ? added[added.length - 1].date || today : today;
+    HL.state.month = focus.slice(0, 7);
+    HL.state.selected = focus;
     HL.state.newIds = added.map(e => e.id);
     HL.save(true);
     HL.renderAll();
@@ -404,7 +487,7 @@
     added.forEach(e => parts.push(HL.CAT[e.cat].short + ' ' + (e.cat === 'bp' ? e.sys + '/' + e.dia
       : e.cat === 'weight' ? (e.weight != null ? e.weight + 'kg' : '인바디')
       : e.cat === 'sleep' ? (e.hours != null
-        ? HL.fmtHours(e.hours) + (e.sleepStart && e.sleepEnd ? ' (' + e.sleepStart + ' → ' + e.sleepEnd + ')' : '')
+        ? HL.fmtHours(e.hours) + (HL.sleepRange(e) ? ' (' + HL.sleepRange(e) + ')' : '')
         : HL.sleepLabel(e))
       : e.name) + (e.cat === 'symptom' && e.intensity ? ' ' + e.intensity : '')));
     if (suppMsg) parts.push(suppMsg);
@@ -1064,12 +1147,31 @@
       document.querySelectorAll('#fQuality button').forEach(x => x.classList.remove('is-on'));
       b.classList.add('is-on');
     }));
-    /* v15 — 잠든·일어난 시간을 넣으면 수면 시간 자동 계산 */
+    /* v15 — 잠든·일어난 때를 넣으면 수면 시간 자동 계산
+       v17 — 날짜 입력·보정 */
     ['#fSleepStart', '#fSleepEnd'].forEach(sel => {
       const el = $(sel);
       if (!el) return;
       el.addEventListener('input', sleepCalc);
       el.addEventListener('change', sleepCalc);
+    });
+    ['#fSleepStartDate', '#fSleepEndDate'].forEach(sel => {
+      const el = $(sel);
+      if (!el) return;
+      el.addEventListener('change', () => {
+        if (!draft) return;
+        if (sel === '#fSleepStartDate') { draft.startManual = true; draft.autoFlipped = false; }
+        else if (!draft.startManual) $('#fSleepStartDate').value = el.value;
+        sleepCalc();
+      });
+    });
+    if ($('#fDate')) $('#fDate').addEventListener('change', () => {
+      if (!draft || draft.cat !== 'sleep' || draft.startManual) return;
+      const v = $('#fDate').value;
+      if (!v) return;
+      $('#fSleepEndDate').value = v;
+      $('#fSleepStartDate').value = v;
+      sleepCalc();
     });
 
     /* 인바디 결과지 사진 (IndexedDB) */

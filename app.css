@@ -618,6 +618,10 @@ a { color: inherit; }
 .fcol textarea { resize: none; font-size: 13px; line-height: 1.5; }
 .fcol input:focus, .fcol textarea:focus { border-color: rgba(32, 30, 38, .26); background: #fff; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* v17 — 수면 시트: 잠든 날짜·시각과 일어난 날짜·시각 */
+.sleep-row { grid-template-columns: 1.2fr .8fr; }
+.sleep-row .fcol input { min-width: 0; }
+.sleep-row input[type="date"] { font-size: 13px; letter-spacing: -.04em; padding-left: 9px; padding-right: 3px; }
 /* v15 — 잠든·일어난 시간 자동 계산 안내 */
 .sleep-calc {
   margin-top: 7px; padding: 6px 9px; border-radius: 9px;
@@ -1007,6 +1011,12 @@ a { color: inherit; }
 .chip .md { display: inline-flex; align-items: center; min-width: 0; margin-left: 5px; }
 .chip .cd { font-size: 10px; font-weight: 600; color: var(--d); opacity: .64; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 104px; }
 .chip .cd.srange { max-width: 122px; font-variant-numeric: tabular-nums; opacity: .8; }
+/* v17 — 잠든 날짜와 일어난 날짜가 다르면 '12/15 23:30 → 12/16 07:00'이 한 줄에 다 보이게 */
+.chip.wide { height: auto; min-height: 30px; flex-wrap: wrap; padding: 4px 24px 4px 9px; row-gap: 1px; position: relative; }
+.chip.wide .md { flex: 1 0 100%; margin-left: 0; }
+.chip.wide .cd.srange { max-width: 100%; }
+.chip.wide .ct { margin-right: 5px; }
+.chip.wide .cx { position: absolute; right: 4px; top: 50%; margin-top: -9px; margin-left: 0; }
 .chip .dot { color: var(--d); opacity: .32; font-size: 10px; font-weight: 800; margin: 0 3px; flex: 0 0 auto; }
 .chip .src {
   font-style: normal; font-size: 7.5px; font-weight: 800; color: var(--d); background: rgba(255, 255, 255, .8);

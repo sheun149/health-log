@@ -362,11 +362,10 @@
     const src = e.src === 'workout-hub' ? '<em class="src">운동허브</em>' : '';
     const pin = e.photo ? '<span class="cpin" aria-label="사진 첨부됨"></span>' : '';
     let md = '';
-    if (p.range) md += '<span class="cd srange">' + esc(p.range) + '</span>';
-    p.bits.slice(0, 2).forEach((b, i) => {
+    if (p.range) md += '<span class="cd srange">' + esc(p.range) + '</span>';    p.bits.slice(0, 2).forEach((b, i) => {
       md += ((i || p.range) ? '<span class="dot">·</span>' : '') + '<span class="cd">' + esc(shortText(b, 12)) + '</span>';
     });
-    return '<span class="chip' + nw + '" role="button" tabindex="0" data-id="' + e.id + '" title="' + esc(e.name || '') + '" style="--t:' + C.tint + ';--d:' + C.deep + '">' +
+    return '<span class="chip' + (p.range && p.range.indexOf('/') !== -1 ? ' wide' : '') + nw + '" role="button" tabindex="0" data-id="' + e.id + '" title="' + esc(e.name || '') + '" style="--t:' + C.tint + ';--d:' + C.deep + '">' +
       '<span class="ct">' + esc(e.time || '') + '</span><b>' + esc(p.main) + '</b>' + pin +
       (md ? '<span class="md">' + md + '</span>' : '') + src +
       '<button class="cx" type="button" data-del="' + e.id + '" aria-label="' + esc(p.main) + ' 삭제">' + X_SVG + '</button></span>';

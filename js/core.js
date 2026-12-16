@@ -325,11 +325,50 @@ window.HL = window.HL || {};
       start: HL.fmtTime(start), end: HL.fmtTime(end)
     };
   };
-  /* '23:30 → 06:30' (한쪽만 있으면 '') */
+  /* v17 — 잠든 날짜·시각 ~ 일어난 날짜·시각으로 총 수면 시간을 계산한다.
+     잠든 12/15 23:30 → 일어난 12/16 07:00 = 7시간 30분. 날짜가 없으면 시각만으로(자정 넘김) 계산. */
+  HL.sleepSpan = function (sd, st, ed, et) {
+    const a = HL.timeToMin(st), b = HL.timeToMin(et);
+    if (a == null || b == null) return null;
+    if (sd && ed) {
+      const d = HL.diffDays(sd, ed) * 1440 + (b - a);
+      if (d < 10 || d > 20 * 60) return null;
+      return {
+        mins: d, hours: Math.round((d / 60) * 100) / 100, cross: sd !== ed,
+        startDate: sd, endDate: ed, start: HL.fmtTime(st), end: HL.fmtTime(et)
+      };
+    }
+    if (a === b) return null;
+    let d = b - a;
+    const cross = d <= 0;
+    if (cross) d += 24 * 60;
+    if (d < 10 || d > 20 * 60) return null;
+    return {
+      mins: d, hours: Math.round((d / 60) * 100) / 100, cross: cross,
+      startDate: '', endDate: '', start: HL.fmtTime(st), end: HL.fmtTime(et)
+    };
+  };
+  /* 기록에 저장된 잠든 날짜 · 일어난 날짜 (v1~v16처럼 날짜가 없으면 시각으로 짐작) */
+  HL.sleepEndDateOf = function (e) {
+    if (!e) return '';
+    return e.sleepEndDate || e.date || '';
+  };
+  HL.sleepStartDateOf = function (e) {
+    if (!e) return '';
+    if (e.sleepStartDate) return e.sleepStartDate;
+    const ed = HL.sleepEndDateOf(e);
+    if (!ed) return '';
+    const a = HL.timeToMin(e.sleepStart), b = HL.timeToMin(e.sleepEnd);
+    if (a != null && b != null && a >= b) return HL.addDays(ed, -1);   /* 23:30 → 07:00은 전날 잠듦 */
+    return ed;
+  };
+  /* '23:30 → 06:30' · 날짜가 다르면 '12/15 23:30 → 12/16 07:00' (한쪽만 있으면 '') */
   HL.sleepRange = function (e) {
     if (!e || !e.sleepStart || !e.sleepEnd) return '';
     const s = HL.fmtTime(e.sleepStart), t = HL.fmtTime(e.sleepEnd);
     if (!s || !t) return '';
+    const sd = HL.sleepStartDateOf(e), ed = HL.sleepEndDateOf(e);
+    if (sd && ed && sd !== ed) return HL.md(sd) + ' ' + s + ' → ' + HL.md(ed) + ' ' + t;
     return s + ' → ' + t;
   };
   /* date 하루의 수면 기록 (없으면 전날 새벽 기록까지) */
@@ -338,7 +377,8 @@ window.HL = window.HL || {};
     return list.slice(-1)[0] || null;
   };
   HL.sleepBefore = function (date) {
-    return HL.sleepEntry(HL.addDays(date, -1)) || HL.sleepEntry(date);
+    /* v17 — 기록은 깬 날짜에 남으므로 그날 기록을 먼저 본다 */
+    return HL.sleepEntry(date) || HL.sleepEntry(HL.addDays(date, -1));
   };
   HL.sleepNights = function () {
     return (HL.state.entries || []).filter(e => e.cat === 'sleep' && HL.sleepHours(e) != null)

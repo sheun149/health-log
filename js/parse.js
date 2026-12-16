@@ -104,12 +104,18 @@
   /* '못 자다가'·'뒤척'·'잠귀'처럼 수면 질이 나빴다는 말 */
   const SLEEP_BAD_W = /(설쳤|설쳐|설침|뒤척|자주 깨|자꾸 깨|뒤척임|못\s*자|못잤|못\s*잤|한참\s*못|잠귀|자다\s*깸|자다\s*깨)/;
 
+  /* v17 — 날짜말: '어젯밤 11시 취침'은 어제, '오늘 아침 7시 기상'은 오늘 */
+  const PREV_DAY_W = /(어젯밤|어젠밤|어제\s*밤|어제|간밤|지난\s*밤|지난밤|어저께)/;
+  const NIGHT_W = /(어젯밤|어젠밤|어제\s*밤|간밤|지난\s*밤|지난밤)/;
+
   /* "11시 반에 자서 6시 반에 일어났어" · "밤 12시 취침 7시 기상" · "23:30~06:30 수면"
      v16 — "아침 기상 7시"처럼 기상·취침 중 하나만 말한 단독 시각도 잡는다.
-     partial: start만 있으면 { start, end: null }, end만 있으면 { start: null, end } */
-  function sleepWindow(text) {
+     partial: start만 있으면 { start, end: null }, end만 있으면 { start: null, end }
+     v17 — 잠든 날짜(startDate) · 일어난 날짜(endDate)까지 잡는다. */
+  function sleepWindow(text, day) {
     if (!SLEEP_HINT.test(text)) return null;
     if (/낮잠/.test(text)) return null;   /* 낮잠은 '졸림' 기록으로 */
+    const base = day || HL.today();
     const toks = timeTokens(text);
     if (!toks.length) return null;
     let s = null, e = null;
@@ -126,11 +132,17 @@
       const t0 = toks[0];
       if (s && !e) {
         const h = hourRole(t0, 'start');
-        return { start: fmtClock(h, t0.mi), end: null, partial: true, detail: '취침 ' + fmtClock(h, t0.mi) };
+        return {
+          start: fmtClock(h, t0.mi), end: null, partial: true,
+          startDate: dateNear(t0, h), detail: '취침 ' + fmtClock(h, t0.mi)
+        };
       }
       if (e && !s) {
         const h = hourRole(t0, 'end');
-        return { start: null, end: fmtClock(h, t0.mi), partial: true, detail: '기상 ' + fmtClock(h, t0.mi) };
+        return {
+          start: null, end: fmtClock(h, t0.mi), partial: true,
+          endDate: dateNear(t0, h), detail: '기상 ' + fmtClock(h, t0.mi)
+        };
       }
       return null;
     }
@@ -142,24 +154,42 @@
     }
     if (!s || !e) return null;
 
-    const sMin = hourRole(s, 'start') * 60 + Math.min(59, s.mi);
-    const eMin = hourRole(e, 'end') * 60 + Math.min(59, e.mi);
-    let d = eMin - sMin;
-    const cross = d <= 0;
-    if (cross) d += 24 * 60;
+    const sH = hourRole(s, 'start'), eH = hourRole(e, 'end');
+    const sMin = sH * 60 + Math.min(59, s.mi);
+    const eMin = eH * 60 + Math.min(59, e.mi);
+    let sd = dateNear(s, sH), ed = dateNear(e, eH);
+    /* 같은 날 23:30 → 07:00은 자정을 넘긴 것 → 잠든 날짜를 전날로 */
+    if (sd === ed && eMin <= sMin) sd = HL.addDays(ed, -1);
+    let d = HL.diffDays(sd, ed) * 1440 + (eMin - sMin);
+    if (d < 10 || d > 20 * 60) {          /* 날짜말이 시각과 안 맞으면 같은 날로 본다 */
+      sd = ed;
+      d = eMin - sMin;
+      if (d <= 0) d += 24 * 60;
+    }
     if (d < 10 || d > 20 * 60) return null;
     const hh = Math.floor(d / 60), mm = d % 60;
     return {
       start: HL.pad(Math.floor(sMin / 60) % 24) + ':' + HL.pad(sMin % 60),
       end: HL.pad(Math.floor(eMin / 60) % 24) + ':' + HL.pad(eMin % 60),
-      mins: mm, hours: Math.round((d / 60) * 100) / 100, cross: cross,
+      startDate: sd, endDate: ed,
+      mins: mm, hours: Math.round((d / 60) * 100) / 100, cross: sd !== ed,
       detail: hh + '시간' + (mm ? ' ' + mm + '분' : '')
     };
+
+    /* 시각 옆에 붙은 날짜말로 그 시각의 날짜를 정한다.
+       '어젯밤 12시'·'어젯밤 2시'처럼 자정 직후를 가리키는 말은 오늘 새벽으로 본다. */
+    function dateNear(t, hour) {
+      const near = text.slice(Math.max(0, t.start - 9), Math.min(text.length, t.end + 3));
+      if (NIGHT_W.test(near) && hour < 5) return base;
+      if (PREV_DAY_W.test(near)) return HL.addDays(base, -1);
+      return base;
+    }
 
     /* 시각 → 0~23시 역할별 보정 */
     function hourRole(t, role) {
       let h = t.h;
       if (/밤/.test(t.ap) && h === 12) h = 0;
+      else if (/밤|새벽/.test(t.ap) && role === 'start' && h >= 1 && h <= 5) h = h;   /* '밤 2시' = 02:00 */
       else if (/오후|저녁|밤/.test(t.ap) && h < 12) h += 12;
       else if (/오전|새벽|아침/.test(t.ap) && h === 12) h = 0;
       else if (!t.ap && role === 'start') {
@@ -172,6 +202,9 @@
       return HL.pad(HL.clamp(h, 0, 23)) + ':' + HL.pad(Math.min(59, mi || 0));
     }
   }
+
+  /* v17 — '기상 직후'·'일어나자마자'·'눈 뜨자마자'가 붙은 항목은 일어난 시각 바로 뒤로 시각을 잡는다 */
+  const WAKE_SOON_W = /(기상\s*(?:직후|바로\s*뒤|한\s*참\s*뒤)|기상\s*후|일어나자마자|일어\s+나자마자|일어나서\s*바로|눈\s*뜨자마자|눈뜨자마자|눈\s*뜨고\s*바로|깬\s*(?:직후|바로)|잠\s*깨자마자|깨어나자마자|일어난\s*직후|일어나자\s*마자)/;
 
   function wakeMeta(text) {
     const w = text.match(/(\d{1,2})\s*번\s*(?:깼|깸|깨|깨서|깨어)/);
@@ -285,7 +318,8 @@
       res.items.push({
         cat: 'bp', name: '', tags: ['혈압'], detail: '',
         sys: bp.sys, dia: bp.dia, pulse: bp.pulse,
-        time: parseTime(raw)
+        time: parseTime(raw),
+        timeStated: /(\d{1,2})\s*시(?!간)/.test(raw) || /\d{1,2}:\d{2}/.test(raw)
       });
       rest = rest.replace(/혈압[^\d]{0,8}\d{2,3}\s*(?:\/|에|하고|,|\s)\s*\d{2,3}/, ' ');
       rest = rest.replace(/\d{2,3}\s*\/\s*\d{2,3}/, ' ');
@@ -303,7 +337,8 @@
         fatPct: wt.fatPct != null ? wt.fatPct : null,
         fatMass: wt.fatMass != null ? wt.fatMass : null,
         visceral: wt.visceral != null ? wt.visceral : null,
-        time: parseTime(raw)
+        time: parseTime(raw),
+        timeStated: /(\d{1,2})\s*시(?!간)/.test(raw) || /\d{1,2}:\d{2}/.test(raw)
       });
       weightRest = rest
         .replace(/(?:체중|몸무게)\s*(?:은|는|이|가|:)?\s*\d{2,3}(?:\.\d{1,2})?\s*(?:kg|킬로|키로)?/g, ' ')
@@ -317,7 +352,7 @@
 
     /* --- 수면: 잠든·일어난 시각 → 총 수면 시간 자동 계산 (v15) ---
         v16 — 기상·취침 중 하나만 말한 단독 시각도 기록 (partial) */
-    const sw = sleepWindow(rest);
+    const sw = sleepWindow(rest, day);
     const sl = sleepIn(rest);
     if (sw && sw.partial) {
       const meta = wakeMeta(rest);
@@ -326,7 +361,9 @@
         detail: sw.detail, hours: null,
         wakes: meta.wakes, quality: meta.quality,
         sleepStart: sw.start, sleepEnd: sw.end,
-        time: sw.start || sw.end
+        sleepStartDate: sw.startDate || null, sleepEndDate: sw.endDate || null,
+        date: sw.endDate || sw.startDate || day,
+        time: sw.start || sw.end, timeStated: true
       });
       /* 시각과 수면 말을 걷어 내 다른 항목으로 또 잡히지 않게 */
       rest = rest.replace(/(\d{1,2})\s*(?:시|:)\s*(?:반|\d{1,2}\s*분|\d{2})?/g, ' ')
@@ -339,7 +376,9 @@
         detail: sw ? sw.detail : sl.detail, hours: sw ? sw.hours : sl.hours,
         wakes: meta.wakes, quality: meta.quality,
         sleepStart: sw ? sw.start : null, sleepEnd: sw ? sw.end : null,
-        time: sw ? sw.end : (explicit ? parseTime(raw) : '07:30')
+        sleepStartDate: sw ? (sw.startDate || null) : null, sleepEndDate: sw ? (sw.endDate || null) : null,
+        date: sw ? (sw.endDate || day) : day,
+        time: sw ? sw.end : (explicit ? parseTime(raw) : '07:30'), timeStated: true
       });
       if (sw) {
         /* 시각과 '자고·일어났' 말을 걷어 내 다른 항목으로 또 잡히지 않게 */
@@ -351,6 +390,19 @@
         rest = rest.replace(/(어젯?밤|어제|오늘|아침에?)\s*(에)?\s*(잤|잠|잤어)/g, ' ');
       }
       rest = rest.replace(/\d{1,2}\s*번\s*(?:깼|깸|깨|깨서|깨어)/g, ' ');
+    }
+
+    /* --- v17 기상 직후: "기상 직후 콧물 코막힘"은 지금이 아니라 일어난 시각 바로 뒤로 ---
+       같은 문장에서 잡은 일어난 시각 → 오늘 기록에 저장된 일어난 시각 순으로 기준을 찾는다. */
+    const wakeSoon = WAKE_SOON_W.test(raw);
+    let wakeBase = null;
+    if (wakeSoon) {
+      const swEnd = (res.items.filter(i => i.cat === 'sleep' && i.sleepEnd)[0] || {}).sleepEnd;
+      /* 오늘 기록 중 일어난 시각이 있는 가장 최근 수면 기록 */
+      const daySleep = ((HL.state && HL.state.entries) || [])
+        .filter(x => x.cat === 'sleep' && x.date === day && x.sleepEnd).slice(-1)[0] || null;
+      wakeBase = swEnd || (daySleep && daySleep.sleepEnd) || null;
+      if (wakeBase) rest = rest.replace(WAKE_SOON_W, ' ');
     }
 
     /* --- 영양제 (루틴 체크) --- */
@@ -415,7 +467,9 @@
         res.items.push({
           cat: hit.cat, name: hit.name, tags: hit.tags.slice(), detail,
           intensity: hit.cat === 'symptom' || hit.cat === 'exercise' ? intensityOf(win) : '',
-          time: tt
+          time: tt,
+          /* 시각을 숫자로 직접 말했는지 — '기상 직후' 항목을 일어난 시각 뒤로 밀 때 쓴다 */
+          timeStated: tt ? /(\d{1,2})\s*시(?!간)/.test(win) || /\d{1,2}:\d{2}/.test(win) : false
         });
       });
     });
@@ -437,11 +491,16 @@
     });
     res.items = merged;
 
-    /* --- 시간이 없는 항목: 시간이 적힌 항목이 있으면 그 뒤로, 없으면 지금부터 차례로 --- */
+    /* --- 시간이 없는 항목: 시간이 적힌 항목이 있으면 그 뒤로, 없으면 지금부터 차례로 ---
+       v17 — '기상 직후' 문장이면 지금 대신 일어난 시각(07:00)에서 5분·8분 뒤로 붙인다. */
     const timed = res.items.filter(it => it.time).map(it => toMin(it.time));
     let cursor = timed.length ? Math.max.apply(null, timed) : toMin(now) - 20;
+    let wStep = 2;
     res.items.forEach(it => {
-      if (!it.time) { cursor += 4; it.time = fromMin(cursor); }
+      const wakeShift = !!wakeBase && it.cat !== 'sleep' && !it.timeStated;
+      if (it.time && !wakeShift) return;
+      if (wakeBase && it.cat !== 'sleep') { wStep += 3; it.time = fromMin(toMin(wakeBase) + wStep); }
+      else { cursor += 4; it.time = fromMin(cursor); }
     });
     res.items.sort((a, b) => toMin(a.time) - toMin(b.time));
 

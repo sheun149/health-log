@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="./app.css?v=16" />
+<link rel="stylesheet" href="./app.css?v=17" />
 </head>
 <body>
 <div class="app" id="app">
@@ -211,7 +211,7 @@
       <label class="flabel">종류</label>
       <div class="cat-pick" id="catPick"></div>
     </div>
-    <div class="field row2">
+    <div class="field row2" id="dateRow">
       <label class="fcol"><span class="flabel">날짜</span><input id="fDate" type="date" /></label>
       <label class="fcol"><span class="flabel">시간</span><input id="fTime" type="time" /></label>
     </div>
@@ -258,9 +258,15 @@
       <input id="fPhoto" type="file" accept="image/*" hidden />
     </div>
     <div class="field" id="sleepFields" hidden>
-      <div class="row2">
-        <label class="fcol"><span>잠든 시간</span><input id="fSleepStart" type="time" /></label>
-        <label class="fcol"><span>일어난 시간</span><input id="fSleepEnd" type="time" /></label>
+      <label class="flabel">잠든 때</label>
+      <div class="row2 sleep-row">
+        <label class="fcol"><span>날짜</span><input id="fSleepStartDate" type="date" /></label>
+        <label class="fcol"><span>시간</span><input id="fSleepStart" type="time" /></label>
+      </div>
+      <label class="flabel" style="margin-top:9px">일어난 때</label>
+      <div class="row2 sleep-row">
+        <label class="fcol"><span>날짜</span><input id="fSleepEndDate" type="date" /></label>
+        <label class="fcol"><span>시간</span><input id="fSleepEnd" type="time" /></label>
       </div>
       <div class="sleep-calc" id="sleepCalc" hidden></div>
       <label class="flabel" style="margin-top:10px">수면 시간 <em class="flabel-em">시각을 넣으면 자동으로 계산돼요</em></label>
@@ -530,16 +536,16 @@
 <div class="toast" id="toast" hidden></div>
 
 <noscript><p style="padding:24px;text-align:center;font-size:13px">이 앱은 자바스크립트가 필요해요.</p></noscript>
-<script src="./js/core.js?v=16"></script>
-<script src="./js/db.js?v=16"></script>
-<script src="./js/parse.js?v=16"></script>
-<script src="./js/calendar.js?v=16"></script>
-<script src="./js/patterns.js?v=16"></script>
-<script src="./js/issues.js?v=16"></script>
-<script src="./js/sheets.js?v=16"></script>
-<script src="./js/checkup.js?v=16"></script>
-<script src="./js/supp.js?v=16"></script>
-<script src="./js/wh.js?v=16"></script>
-<script src="./js/main.js?v=16"></script>
+<script src="./js/core.js?v=17"></script>
+<script src="./js/db.js?v=17"></script>
+<script src="./js/parse.js?v=17"></script>
+<script src="./js/calendar.js?v=17"></script>
+<script src="./js/patterns.js?v=17"></script>
+<script src="./js/issues.js?v=17"></script>
+<script src="./js/sheets.js?v=17"></script>
+<script src="./js/checkup.js?v=17"></script>
+<script src="./js/supp.js?v=17"></script>
+<script src="./js/wh.js?v=17"></script>
+<script src="./js/main.js?v=17"></script>
 </body>
 </html>
