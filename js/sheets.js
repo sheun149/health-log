@@ -36,7 +36,7 @@
     document.body.style.overflow = 'hidden';
   };
   HL.closeSheets = function () {
-    ['entrySheet', 'doctorSheet', 'settingsSheet', 'ckSheet', 'ckJsonSheet', 'suppSheet', 'issueSheet', 'issueFormSheet', 'issueLogSheet'].forEach(id => { const el = $('#' + id); if (el) el.hidden = true; });
+    ['entrySheet', 'doctorSheet', 'settingsSheet', 'ckSheet', 'ckJsonSheet', 'suppSheet', 'issueSheet', 'issueFormSheet', 'issueLogSheet', 'hospSheet'].forEach(id => { const el = $('#' + id); if (el) el.hidden = true; });
     $('#backdrop').hidden = true;
     const pageOpen = $('#pageSupp') && !$('#pageSupp').hidden;
     document.body.style.overflow = pageOpen ? 'hidden' : '';

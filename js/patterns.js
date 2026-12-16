@@ -745,16 +745,19 @@
     const items = filtered.map(e => {
       const syms = entries().filter(x => x.date === e.date && x.cat === 'symptom' && x.name !== '수면');
       const pills = [];
-      if (e.rx) pills.push('처방');
       if (e.next) pills.push('다음 ' + HL.md(e.next));
       if (syms.length) syms.slice(0, 2).forEach(s => pills.push(s.name));
-      return '<div class="hitem">' +
+      if (syms.length > 2) pills.push('+' + (syms.length - 2));
+      /* v18 — 행을 누르면 그 방문의 처방·메모·그날 컨디션을 보는 상세 시트가 열린다 */
+      return '<button class="hitem" type="button" data-hosp-id="' + esc(e.id) + '">' +
         '<div class="hd">' + e.date.replace(/-/g, '.') + ' ' + HL.dowShort(e.date) + (e.time ? ' · ' + esc(e.time) : '') + '</div>' +
-        '<div class="hn">' + esc(e.name) + '</div>' +
+        '<div class="hn"><b>' + esc(e.name) + '</b>' +
+        '<svg class="hchev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></div>' +
         (e.rx ? '<div class="hx">' + esc(e.rx) + '</div>' : '') +
+        (e.memo ? '<div class="hm">' + esc(e.memo) + '</div>' : '') +
         '<div class="hf">' + (e.cost ? '<span class="hc">' + Number(e.cost).toLocaleString('ko-KR') + '원</span>' : '') +
-        pills.filter(p => p !== '처방').map(p => '<span class="hp">' + esc(p) + '</span>').join('') + '</div>' +
-        '</div>';
+        pills.map(p => '<span class="hp">' + esc(p) + '</span>').join('') + '</div>' +
+        '</button>';
     }).join('');
 
     return '<div class="pat-head"><h3>병원 이력</h3><span class="n">' + hs.length + '회</span></div>' +
@@ -774,6 +777,151 @@
     const src = wrap.querySelector('#hospList');
     if (src) el.innerHTML = src.innerHTML;
   }
+
+  /* ---------------- 병원 방문 상세 시트 (v18) ----------------
+     병원 이력이 병원 이름만 보이고 눌러도 아무것도 열리지 않던 문제를 고쳐,
+     방문 날짜·병원명·진료비·다음 진료·처방/소견·메모와 같은 날 함께 남긴 컨디션(증상·약·수면 등)을
+     한 화면에서 보고, 수정·삭제·그날 기록 추가로 바로 이어지게 한다. */
+  let hospOpenId = null;
+
+  const hospById = id => entries().filter(e => e.id === id && e.cat === 'hospital')[0] || null;
+  HL.hospById = hospById;
+  HL.hospDetailEntry = () => (hospOpenId ? hospById(hospOpenId) : null);
+
+  function hospVal(x) {
+    if (x.cat === 'bp') return [(x.sys || '') + (x.dia ? '/' + x.dia : ''), x.pulse ? '맥박 ' + x.pulse : ''].filter(Boolean).join(' · ');
+    if (x.cat === 'weight') return x.weight != null ? x.weight + 'kg' : '';
+    if (x.cat === 'sleep') return x.detail || '';
+    return [x.intensity, x.detail, x.memo].filter(Boolean).join(' · ');
+  }
+
+  /* 카테고리 이름과 같은 말이 겹치지 않게 ('식사·야식 · 야식' → '식사·야식') */
+  function hospSub(x) {
+    const label = (HL.CAT[x.cat] || {}).label || '';
+    const v = hospVal(x);
+    if (!v) return label;
+    if (!label) return v;
+    const parts = v.split(' · ').filter(t => t && label.indexOf(t) === -1);
+    return [label].concat(parts).join(' · ');
+  }
+
+  function hospSame(e) {
+    return entries().filter(x => x.date === e.date && x.id !== e.id)
+      .sort((a, b) => ((a.time || '99:99') < (b.time || '99:99') ? -1 : 1));
+  }
+
+  function hospDDay(next) {
+    if (!next) return '';
+    const d = HL.diffDays(HL.today(), next);
+    return d === 0 ? '오늘' : d > 0 ? 'D-' + d : Math.abs(d) + '일 지남';
+  }
+
+  function hospAgo(date) {
+    const d = HL.diffDays(date, HL.today());
+    return d === 0 ? '오늘' : d === 1 ? '어제' : d > 1 ? d + '일 전' : -d + '일 뒤';
+  }
+
+  function hospDetailHtml(e) {
+    const same = hospSame(e);
+    const syms = same.filter(x => x.cat === 'symptom');
+    const fact = (label, val, sub) =>
+      '<div class="hs-fact"><span>' + label + '</span><b>' + (val || '-') + (sub ? '<em>' + esc(sub) + '</em>' : '') + '</b></div>';
+
+    const rows = same.map(x => {
+      const C = HL.CAT[x.cat] || {};
+      return '<button class="hs-row" type="button" data-hosp-entry="' + esc(x.id) + '" style="--c:' + (C.color || '#B5B1BC') + '">' +
+        '<i></i>' +
+        '<div class="hr-w"><b>' + esc(x.name || C.label || '기록') + '</b>' +
+        '<span>' + esc(hospSub(x)) + '</span></div>' +
+        (x.time ? '<span class="hr-c">' + esc(x.time) + '</span>' : '') +
+        '</button>';
+    }).join('');
+
+    return '<div class="iv-sec" style="margin-top:4px"><div class="hs-facts">' +
+        fact('진료비', e.cost ? Number(e.cost).toLocaleString('ko-KR') + '원' : '') +
+        fact('다음 진료', e.next ? HL.md(e.next) + ' (' + HL.dowShort(e.next) + ')' : '', e.next ? hospDDay(e.next) : '') +
+      '</div></div>' +
+      '<div class="iv-sec"><div class="iv-sh"><span>처방 · 소견</span></div>' +
+        (e.rx ? '<div class="hs-text">' + esc(e.rx) + '</div>'
+          : '<div class="hs-text empty">적어 둔 처방·소견이 없어요 · 위 수정에서 남길 수 있어요</div>') +
+      '</div>' +
+      (e.memo ? '<div class="iv-sec"><div class="iv-sh"><span>메모</span></div><div class="hs-text">' + esc(e.memo) + '</div></div>' : '') +
+      '<div class="iv-sec"><div class="iv-sh"><span>그날 함께 남긴 기록</span><em>' +
+        (syms.length ? '증상 ' + syms.length + '개 · ' : '') + '전체 ' + same.length + '건</em></div>' +
+        (same.length ? '<div class="hs-rows">' + rows + '</div>'
+          : '<div class="hs-text empty">같은 날 남긴 다른 기록은 없어요</div>') +
+        '<button class="hs-add" type="button" data-hosp-add>+ ' + HL.md(e.date) + ' 기록 추가</button>' +
+      '</div>';
+  }
+
+  function paintHosp(id) {
+    const e = hospById(id);
+    if (!e) return false;
+    hospOpenId = id;
+    $('#hospEyebrow').textContent = '병원 · 방문 기록';
+    $('#hospTitle').textContent = e.name || '병원';
+    $('#hospMeta').textContent = HL.md(e.date) + ' (' + HL.dowShort(e.date) + ')' +
+      (e.time ? ' · ' + e.time : '') + ' · ' + hospAgo(e.date);
+    $('#hospBody').innerHTML = hospDetailHtml(e);
+    return true;
+  }
+
+  HL.openHosp = function (id) {
+    if (!paintHosp(id)) return;
+    HL.openSheet('hospSheet');
+    const sh = $('#hospSheet');
+    if (sh) sh.scrollTop = 0;
+  };
+  HL.closeHosp = function () {
+    hospOpenId = null;
+    HL.closeSheets();
+  };
+
+  function deleteHosp() {
+    const id = hospOpenId;
+    if (!id) return;
+    const i = entries().findIndex(x => x.id === id);
+    if (i === -1) return;
+    const backup = HL.state.entries[i];
+    HL.state.entries.splice(i, 1);
+    HL.save(true);
+    HL.closeHosp();
+    HL.renderAll();
+    HL.toast('병원 기록을 지웠어요', {
+      label: '되돌리기',
+      fn: () => { HL.state.entries.push(backup); HL.save(true); HL.renderAll(); HL.toast('되돌렸어요'); }
+    });
+  }
+
+  function bindHosp() {
+    if (!$('#hospSheet')) return;
+    $('#hospClose').addEventListener('click', () => HL.closeHosp());
+    $('#hospDoneBtn').addEventListener('click', () => HL.closeHosp());
+    $('#hospEditBtn').addEventListener('click', () => {
+      const id = hospOpenId;
+      if (!id) return;
+      HL.closeSheets();
+      HL.openEntry({ id: id });
+    });
+    $('#hospDelBtn').addEventListener('click', deleteHosp);
+    $('#hospBody').addEventListener('click', ev => {
+      const add = ev.target.closest('[data-hosp-add]');
+      if (add) {
+        const e = hospOpenId ? hospById(hospOpenId) : null;
+        HL.closeSheets();
+        HL.openEntry({ date: e ? e.date : HL.today(), cat: 'symptom' });
+        return;
+      }
+      const row = ev.target.closest('[data-hosp-entry]');
+      if (row) {
+        const id = row.getAttribute('data-hosp-entry');
+        HL.closeSheets();
+        HL.openEntry({ id: id });
+      }
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindHosp);
+  else bindHosp();
 
   /* ---------------- 패턴 화면 ---------------- */
   HL.PAT_TABS = ['browse', 'pattern', 'issues', 'hospital'];
@@ -861,4 +1009,5 @@
     HL.renderPatterns();
   };
   HL.hospListOnly = hospListOnly;
+  HL.hospSameDay = id => { const e = hospById(id); return e ? hospSame(e) : []; };
 })(window.HL);

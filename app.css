@@ -410,14 +410,37 @@ a { color: inherit; }
 .next-visit .dday { margin-left: auto; font-size: 10px; font-weight: 800; color: #fff; background: var(--c-hospital); padding: 2px 7px; border-radius: 999px; }
 .htl { position: relative; padding-left: 16px; }
 .htl::before { content: ''; position: absolute; left: 3px; top: 12px; bottom: 16px; width: 1.5px; background: linear-gradient(180deg, rgba(107, 163, 228, .5), rgba(107, 163, 228, .08)); border-radius: 2px; }
-.hitem { position: relative; padding-bottom: 11px; }
+.hitem { position: relative; padding-bottom: 11px; width: 100%; text-align: left; }
+.hitem:active { background: #FAFCFF; }
 .hitem::before { content: ''; position: absolute; left: -16px; top: 7px; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px var(--c-hospital); }
 .hitem .hd { font-size: 10px; font-weight: 800; color: var(--ink-4); font-variant-numeric: tabular-nums; letter-spacing: .01em; }
-.hitem .hn { font-size: 12.5px; font-weight: 800; letter-spacing: -.03em; margin-top: 2px; }
+.hitem .hn { font-size: 12.5px; font-weight: 800; letter-spacing: -.03em; margin-top: 2px; display: flex; align-items: center; gap: 4px; }
+.hitem .hn b { font-weight: 800; }
+.hitem .hchev { width: 11px; height: 11px; color: var(--ink-4); flex: 0 0 auto; margin-left: auto; }
 .hitem .hx { font-size: 10.5px; font-weight: 600; color: var(--ink-2); margin-top: 2px; letter-spacing: -.01em; line-height: 1.45; }
+.hitem .hm { font-size: 10.5px; font-weight: 500; color: var(--ink-3); margin-top: 2px; letter-spacing: -.01em; line-height: 1.45; }
 .hitem .hf { display: flex; gap: 5px; margin-top: 5px; flex-wrap: wrap; }
 .hitem .hp { font-size: 9px; font-weight: 800; color: var(--d-hospital); background: var(--t-hospital); padding: 2px 6px; border-radius: 5px; }
 .hitem .hc { font-size: 9px; font-weight: 800; color: var(--ink-3); background: var(--paper-2); padding: 2px 6px; border-radius: 5px; font-variant-numeric: tabular-nums; }
+
+/* v18 — 병원 방문 상세 시트 */
+.hs-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.hs-fact { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 13px; padding: 9px 11px; }
+.hs-fact span { display: block; font-size: 9.5px; font-weight: 800; color: var(--ink-4); letter-spacing: -.01em; }
+.hs-fact b { display: block; font-size: 13px; font-weight: 800; color: var(--ink); letter-spacing: -.03em; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.hs-fact b em { font-style: normal; font-size: 9.5px; font-weight: 800; color: var(--d-hospital); margin-left: 4px; }
+.hs-text { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 13px; padding: 10px 12px; font-size: 12px; font-weight: 600; color: var(--ink-2); line-height: 1.55; letter-spacing: -.02em; white-space: pre-wrap; word-break: keep-all; }
+.hs-text.empty { color: var(--ink-4); font-weight: 500; font-size: 11px; }
+.hs-rows { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 14px; overflow: hidden; }
+.hs-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 11px; border-bottom: 1px solid var(--line-soft); text-align: left; }
+.hs-row:last-child { border-bottom: 0; }
+.hs-row:active { background: #fff; }
+.hs-row i { width: 7px; height: 7px; border-radius: 50%; background: var(--c, #B5B1BC); flex: 0 0 auto; }
+.hs-row .hr-w { min-width: 0; flex: 1; }
+.hs-row b { display: block; font-size: 12px; font-weight: 800; letter-spacing: -.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hs-row .hr-w span { display: block; font-size: 10px; font-weight: 600; color: var(--ink-3); margin-top: 1px; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hs-row .hr-c { margin-left: auto; flex: 0 0 auto; font-size: 9.5px; font-weight: 800; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.hs-add { width: 100%; margin-top: 7px; padding: 10px; border-radius: 12px; border: 1px dashed rgba(26, 22, 34, .16); background: rgba(255, 255, 255, .6); font-size: 11px; font-weight: 800; color: var(--ink-3); letter-spacing: -.02em; }
 
 /* ---------------- item detail ---------------- */
 .back-row { margin: 0 0 10px; }

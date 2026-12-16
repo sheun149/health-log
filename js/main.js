@@ -170,6 +170,11 @@
       if (row) HL.openEntry({ id: row.getAttribute('data-entry-id') });
     });
 
+    /* v18 — 병원 이력을 누르면 방문 상세(처방·메모·그날 컨디션) 시트 */
+    $('#hospitalCard').addEventListener('click', ev => {
+      const hit = ev.target.closest('[data-hosp-id]');
+      if (hit) HL.openHosp(hit.getAttribute('data-hosp-id'));
+    });
     $('#hospitalCard').addEventListener('input', ev => {
       if (ev.target && ev.target.id === 'hospQ') {
         HL.state.hq = ev.target.value;
@@ -287,7 +292,9 @@
     issues: () => HL.issues(),
     addIssue: n => HL.addIssuePreset(n),
     openIssue: id => HL.openIssue(id),
-    issueSummary: () => HL.issueSummary(),
+    openHosp: id => HL.openHosp(id),
+    closeHosp: () => HL.closeHosp(),
+    hospSameDay: id => HL.hospSameDay(id),    issueSummary: () => HL.issueSummary(),
     openDoctor: HL.openDoctor,
     openSettings: HL.openSettings,
     computePatterns: () => HL.computePatterns(),

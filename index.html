@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="./app.css?v=17" />
+<link rel="stylesheet" href="./app.css?v=18" />
 </head>
 <body>
 <div class="app" id="app">
@@ -533,19 +533,42 @@
   </div>
 </div>
 
+<!-- ================= hospital visit detail sheet (병원 이력 상세 · v18) ================= -->
+<div class="sheet" id="hospSheet" role="dialog" aria-modal="true" aria-labelledby="hospTitle" hidden>
+  <div class="grab" aria-hidden="true"></div>
+  <div class="doc-head">
+    <div>
+      <div class="doc-eyebrow" id="hospEyebrow">병원 · 방문 기록</div>
+      <h2 id="hospTitle">병원</h2>
+      <p id="hospMeta"></p>
+    </div>
+    <div class="iv-hdbtns">
+      <button class="iv-edit" id="hospEditBtn" type="button">수정</button>
+      <button class="x" id="hospClose" type="button" aria-label="닫기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="doc-body" id="hospBody"></div>
+  <div class="doc-foot">
+    <button class="del" id="hospDelBtn" type="button">삭제</button>
+    <button class="done" id="hospDoneBtn" type="button">닫기</button>
+  </div>
+</div>
+
 <div class="toast" id="toast" hidden></div>
 
 <noscript><p style="padding:24px;text-align:center;font-size:13px">이 앱은 자바스크립트가 필요해요.</p></noscript>
-<script src="./js/core.js?v=17"></script>
-<script src="./js/db.js?v=17"></script>
-<script src="./js/parse.js?v=17"></script>
-<script src="./js/calendar.js?v=17"></script>
-<script src="./js/patterns.js?v=17"></script>
-<script src="./js/issues.js?v=17"></script>
-<script src="./js/sheets.js?v=17"></script>
-<script src="./js/checkup.js?v=17"></script>
-<script src="./js/supp.js?v=17"></script>
-<script src="./js/wh.js?v=17"></script>
-<script src="./js/main.js?v=17"></script>
+<script src="./js/core.js?v=18"></script>
+<script src="./js/db.js?v=18"></script>
+<script src="./js/parse.js?v=18"></script>
+<script src="./js/calendar.js?v=18"></script>
+<script src="./js/patterns.js?v=18"></script>
+<script src="./js/issues.js?v=18"></script>
+<script src="./js/sheets.js?v=18"></script>
+<script src="./js/checkup.js?v=18"></script>
+<script src="./js/supp.js?v=18"></script>
+<script src="./js/wh.js?v=18"></script>
+<script src="./js/main.js?v=18"></script>
 </body>
 </html>
