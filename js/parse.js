@@ -40,20 +40,35 @@
   }
   HL.parseTime = parseTime;
 
+  /* 혈압 — '혈압'이라는 말 없이도 수치만으로 알아듣는다(v22).
+     '120/80' · '120에 80' · '118하고 76' · '120 80 mmHg' · '수축기 120 이완기 80' */
+  const BP_MMHG = '(?:mmHg|mmhg|MMHG|밀리미터\\s*수은주)';   /* 문자열 — 다른 정규식에 이어 붙인다 */
+  function bpPair(a, b) {
+    if (!(a >= 60 && a <= 260 && b >= 30 && b <= 170)) return null;
+    if (Math.max(a, b) - Math.min(a, b) < 8) return null;   /* 120 120 같은 같은 값은 혈압이 아니다 */
+    return { sys: Math.max(a, b), dia: Math.min(a, b) };
+  }
+
   function parseBP(raw) {
     let sys = null, dia = null, pulse = null;
     let m = raw.match(/혈압[^\d]{0,8}(\d{2,3})\s*(?:\/|에|하고|,|\s)\s*(\d{2,3})/);
     if (!m) m = raw.match(/(\d{2,3})\s*\/\s*(\d{2,3})/);
+    if (!m) m = new RegExp('(\\d{2,3})\\s*(?:에|하고|,)\\s*(\\d{2,3})\\s*' + BP_MMHG).exec(raw);
+    if (!m) m = new RegExp('(\\d{2,3})\\s+(\\d{2,3})\\s*' + BP_MMHG).exec(raw);
     if (!m) m = raw.match(/수축기[^\d]{0,4}(\d{2,3})[^\d]{1,8}이완기[^\d]{0,4}(\d{2,3})/);
-    if (m) {
-      const a = +m[1], b = +m[2];
-      if (a >= 60 && a <= 260 && b >= 30 && b <= 170) {
-        sys = Math.max(a, b); dia = Math.min(a, b);
-      }
+    if (!m) {
+      /* 단위도 '혈압'도 없이 '120에 80'만 — 값이 혈압 범위일 때만 (분·개·원 같은 단위가 붙으면 제외) */
+      const n = raw.match(/(\d{2,3})\s*(?:에|하고)\s*(\d{2,3})(?!\d)(?!\s*(?:분|시간|개|잔|회|번|세트|원|kg|㎏|g|ml|L|명|살|일|%))/);
+      if (n && +n[1] >= 80 && +n[2] >= 40 && Math.abs(+n[1] - +n[2]) >= 15) m = n;
     }
-    const p = raw.match(/(?:맥박|심박수?|맥)\s*(?:은|이|는|:)?\s*(\d{2,3})/);
+    if (m) {
+      const pr = bpPair(+m[1], +m[2]);
+      if (pr) { sys = pr.sys; dia = pr.dia; }
+    }
+    const p = raw.match(/(?:맥박|심박수?|맥박수|맥)\s*(?:은|이|는|:)?\s*(\d{2,3})/) ||
+      raw.match(/(\d{2,3})\s*(?:bpm|BPM|비피엠)/);
     if (p && +p[1] >= 30 && +p[1] <= 220) pulse = +p[1];
-    if (!sys && pulse) return null;
+    /* 맥박만 있고 혈압 수치가 없으면 혈압 기록으로 만들지 않는다(평균·차트가 빈 혈압을 세지 않게) */
     return sys ? { sys, dia, pulse } : null;
   }
 
@@ -273,14 +288,41 @@
     return { wakes: w ? +w[1] : null, quality: quality };
   }
 
-  /* 체중 · 인바디 수치 */
+  /* ---------------- 체중 · 인바디 ----------------
+     v22 — 단위만 말해도 체중으로 알아듣는다: "60kg" · "60 kg" · "58.4킬로" · "60㎏"
+     다만 골격근량 24kg · 체지방량 15kg 같은 다른 항목이나 스쿼트 60kg · 덤벨 10kg 같은
+     운동 무게로 명시된 것은 체중이 아니다. */
+  const KG_UNIT = 'kg|㎏|킬로그램|킬로그람|킬로|키로그램|키로그람|키로|kilo';
+  const KG_OTHER_W = /(골격근|근육|제지방|체지방|지방량|내장지방|수분|단백질|무기질|골밀도|스쿼트|벤치|데드|런지|랫풀|풀업|푸시업|레그|컬|프레스|로우|덤벨|바벨|아령|케틀벨|역기|웨이트|중량|무게|세트|아기|아이|고양이|사료|모래|쌀|설탕|짐|가방|택배)/;
+  const KG_FAR_W = /(걷|걸었|걸어|뛰|달리|운전|드라이브|거리|킬로미터|코스|주행|왕복|마라톤)/;
+
+  /* 문장 안에서 단위가 붙은 체중 후보 — { value, raw } 또는 null */
+  function unitWeight(text) {
+    const re = new RegExp('(\\d{2,3}(?:\\.\\d{1,2})?)\\s*(' + KG_UNIT + ')', 'gi');
+    let m;
+    while ((m = re.exec(text))) {
+      const v = +m[1];
+      if (!(v >= 25 && v <= 220)) continue;
+      const before = text.slice(Math.max(0, m.index - 8), m.index);
+      if (KG_OTHER_W.test(before)) continue;
+      /* '킬로'는 거리(km)로도 쓰인다 — 걷기·달리기 말이 붙으면 체중이 아니다 */
+      if (!/^(?:kg|㎏|kilo)/i.test(m[2])) {
+        const near = text.slice(Math.max(0, m.index - 10), Math.min(text.length, m.index + m[0].length + 10));
+        if (KG_FAR_W.test(near)) continue;
+      }
+      return { value: v, raw: m[0] };
+    }
+    return null;
+  }
+
   function weightIn(text) {
-    if (!/(체중|몸무게|인바디|체지방|골격근|내장지방)/.test(text)) return null;
+    const unit = unitWeight(text);
+    if (!/(체중|몸무게|인바디|체지방|골격근|내장지방)/.test(text) && !unit) return null;
     const out = {};
-    let m = text.match(/(?:체중|몸무게)\s*(?:은|는|이|가|:)?\s*(\d{2,3}(?:\.\d{1,2})?)\s*(?:kg|킬로|키로)?/);
+    let m = text.match(/(?:체중|몸무게)\s*(?:은|는|이|가|:)?\s*(\d{2,3}(?:\.\d{1,2})?)\s*(?:kg|㎏|킬로|키로)?/);
     if (m) out.weight = +m[1];
     if (out.weight == null) {
-      m = text.match(/(?:인바디|체성분)[^\d]{0,6}(\d{2,3}(?:\.\d{1,2})?)\s*(?:kg|킬로|키로)/);
+      m = text.match(/(?:인바디|체성분)[^\d]{0,6}(\d{2,3}(?:\.\d{1,2})?)\s*(?:kg|㎏|킬로|키로)/);
       if (m) out.weight = +m[1];
     }
     m = text.match(/골격근(?:량)?\s*(?:은|는|이|가|:)?\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:kg)?/);
@@ -291,11 +333,14 @@
     if (m) out.fatMass = +m[1];
     m = text.match(/내장지방\s*(?:레벨|지수|등급)?\s*(?:은|는|이|가|:)?\s*(\d{1,2})/);
     if (m) out.visceral = +m[1];
+    /* v22 — 키워드로 못 잡았으면 단위만 보고 체중으로 */
+    if (out.weight == null && unit) { out.weight = unit.value; out.unitRaw = unit.raw; }
     if (out.weight != null && !(out.weight >= 25 && out.weight <= 220)) delete out.weight;
     if (out.muscle != null && !(out.muscle >= 5 && out.muscle <= 90)) delete out.muscle;
     if (out.fatPct != null && !(out.fatPct >= 3 && out.fatPct <= 65)) delete out.fatPct;
     if (out.fatMass != null && !(out.fatMass >= 1 && out.fatMass <= 90)) delete out.fatMass;
     if (out.visceral != null && !(out.visceral >= 1 && out.visceral <= 40)) delete out.visceral;
+    if (out.weight == null) delete out.unitRaw;
     return Object.keys(out).length ? out : null;
   }
 
@@ -356,6 +401,16 @@
     return '';
   }
 
+  /* v22 — '커피 두 잔'·'아아 세잔'처럼 숫자를 말로 써도 잔 수를 센다 */
+  const CUP_WORD = { '한': 1, '하나': 1, '두': 2, '둘': 2, '세': 3, '셋': 3, '네': 4, '넷': 4,
+    '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8, '아홉': 9, '열': 10 };
+  function cupCount(t) {
+    const m = t.match(/(\d{1,2})\s*잔/) || t.match(/(한|하나|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉|열)\s*잔/);
+    if (!m) return '1잔';
+    const n = /\d/.test(m[1]) ? +m[1] : CUP_WORD[m[1]];
+    return (n >= 1 && n <= 20 ? n : 1) + '잔';
+  }
+
   HL.parseLine = function (text, date) {
     const raw = String(text || '').trim();
     const base = date || HL.today();             /* 기준일 = 달력에서 고른 날짜 */
@@ -386,7 +441,11 @@
       });
       rest = rest.replace(/혈압[^\d]{0,8}\d{2,3}\s*(?:\/|에|하고|,|\s)\s*\d{2,3}/, ' ');
       rest = rest.replace(/\d{2,3}\s*\/\s*\d{2,3}/, ' ');
-      rest = rest.replace(/(?:맥박|심박수?|맥)\s*(?:은|이|는|:)?\s*\d{2,3}/, ' ');
+      /* v22 — 단위·'혈압' 없이 쓴 형태도 걷어 낸다 */
+      rest = rest.replace(new RegExp('\d{2,3}\\s*(?:에|하고|,)\\s*\\d{2,3}(?!\\d)(?!\\s*(?:분|시간|개|잔|회|번|세트|원|kg|㎏|g|ml|L|명|살|일))'), ' ');
+      rest = rest.replace(new RegExp('\\d{2,3}\\s+\\d{2,3}\\s*' + BP_MMHG), ' ');
+      rest = rest.replace(/(?:맥박|심박수?|맥박수|맥)\s*(?:은|이|는|:)?\s*\d{2,3}/, ' ');
+      rest = rest.replace(/\d{2,3}\s*(?:bpm|BPM|비피엠)/, ' ');
     }
 
     /* --- 체중 · 인바디 --- */
@@ -403,11 +462,16 @@
         time: parseTime(raw),
         timeStated: /(\d{1,2})\s*시(?!간)/.test(raw) || /\d{1,2}:\d{2}/.test(raw)
       });
-      weightRest = rest
-        .replace(/(?:체중|몸무게)\s*(?:은|는|이|가|:)?\s*\d{2,3}(?:\.\d{1,2})?\s*(?:kg|킬로|키로)?/g, ' ')
-        .replace(/골격근(?:량)?\s*(?:은|는|이|가|:)?\s*\d{1,2}(?:\.\d{1,2})?\s*(?:kg)?/g, ' ')
+      /* v22 — 단위만 보고 잡은 체중(`60kg`·`58.4킬로`)은 그 토큰만 정확히 걷어 낸다 */
+      if (wt.unitRaw) {
+        const escUnit = String(wt.unitRaw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        weightRest = weightRest.replace(new RegExp(escUnit, 'i'), ' ');
+      }
+      weightRest = weightRest
+        .replace(/(?:체중|몸무게)\s*(?:은|는|이|가|:)?\s*\d{2,3}(?:\.\d{1,2})?\s*(?:kg|㎏|킬로|키로)?/g, ' ')
+        .replace(/골격근(?:량)?\s*(?:은|는|이|가|:)?\s*\d{1,2}(?:\.\d{1,2})?\s*(?:kg|㎏)?/g, ' ')
         .replace(/체지방률\s*(?:은|는|이|가|:)?\s*\d{1,2}(?:\.\d{1,2})?\s*(?:%|퍼센트)?/g, ' ')
-        .replace(/체지방량\s*(?:은|는|이|가|:)?\s*\d{1,2}(?:\.\d{1,2})?\s*(?:kg)?/g, ' ')
+        .replace(/체지방량\s*(?:은|는|이|가|:)?\s*\d{1,2}(?:\.\d{1,2})?\s*(?:kg|㎏)?/g, ' ')
         .replace(/내장지방\s*(?:레벨|지수|등급)?\s*(?:은|는|이|가|:)?\s*\d{1,2}/g, ' ')
         .replace(/인바디|체성분/g, ' ');
       rest = weightRest;
@@ -510,9 +574,16 @@
         if (hit.cat === 'exercise') {
           if (mins) detail = mins[1] + '분';
           else if (hrs) detail = hrs[1] + '시간';
+          /* v22 — 운동 무게·세트도 함께 ("스쿼트 60kg 3세트" → 60kg 3세트) */
+          const kg = win.match(/(\d{2,3}(?:\.\d{1,2})?)\s*(?:kg|㎏)/i);
+          const set = win.match(/(\d{1,2})\s*(?:세트|set)/i);
+          const ds = [detail];
+          if (kg) ds.push(kg[1] + 'kg');
+          if (set) ds.push(set[1] + '세트');
+          detail = ds.filter(Boolean).join(' ');
         }
         if (hit.cat === 'food') detail = /야식|밤|자기 전|늦게/.test(win) ? '야식' : '식사';
-        if (hit.cat === 'caffeine') detail = /(\d)\s*잔/.test(win) ? win.match(/(\d)\s*잔/)[1] + '잔' : '1잔';
+        if (hit.cat === 'caffeine') detail = cupCount(win);
         if (hit.cat === 'symptom') {
           if (hit.name === '졸림' && /낮잠/.test(win)) {
             detail = /낮잠\s*(\d{1,2})\s*시간/.test(win) ? '낮잠 ' + win.match(/낮잠\s*(\d{1,2})\s*시간/)[1] + '시간'

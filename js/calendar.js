@@ -353,24 +353,24 @@
       return '<span class="ochip ro" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
         '<b>취침 ' + esc(HL.fmtTime(e.sleepStart)) + '</b></span>';
     }
+    if (e.sleepEnd && e.sleepStart) {
+      /* v22 — 취침이 먼저, 기상이 다음 (지우기는 기상 칩에만) */
+      const sd = HL.sleepStartDateOf(e);
+      out.push('<span class="ochip ro" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
+        '<b>취침 ' + esc(HL.fmtTime(e.sleepStart)) + '</b>' +
+        (sd && sd !== k ? '<i class="pd">' + esc(HL.md(sd)) + '</i>' : '') + '</span>');
+    } else if (e.sleepStart) {
+      out.push('<span class="ochip" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
+        '<b>취침 ' + esc(HL.fmtTime(e.sleepStart)) + '</b>' + delBtn('취침 ' + HL.fmtTime(e.sleepStart)) + '</span>');
+    }
     if (e.sleepEnd) {
       /* v21 — 수면 질이 보통이 아닐 때(좋음·설침)만 칩에 작게 덧붙인다 */
       const q = e.quality && e.quality !== '보통' ? '<i>' + esc(e.quality) + '</i>' : '';
       out.push('<span class="ochip" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
         '<b>기상 ' + esc(HL.fmtTime(e.sleepEnd)) + '</b>' + dur + q + delBtn('기상 ' + HL.fmtTime(e.sleepEnd)) + '</span>');
-    } else if (e.sleepStart) {
-      out.push('<span class="ochip" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
-        '<b>취침 ' + esc(HL.fmtTime(e.sleepStart)) + '</b>' + delBtn('취침 ' + HL.fmtTime(e.sleepStart)) + '</span>');
-    } else if (h != null) {
+    } else if (!e.sleepStart && h != null) {
       out.push('<span class="ochip" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
         '<b>' + esc(HL.fmtHours(h)) + '</b>' + delBtn(HL.fmtHours(h)) + '</span>');
-    }
-    /* 기상이 있으면 같은 기록의 취침도 함께 (날짜가 다르면 12/15) */
-    if (e.sleepEnd && e.sleepStart) {
-      const sd = HL.sleepStartDateOf(e);
-      out.push('<span class="ochip ro" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
-        '<b>취침 ' + esc(HL.fmtTime(e.sleepStart)) + '</b>' +
-        (sd && sd !== k ? '<i class="pd">' + esc(HL.md(sd)) + '</i>' : '') + '</span>');
     }
     return out.join('');
   }

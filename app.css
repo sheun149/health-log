@@ -1421,7 +1421,7 @@ a { color: inherit; }
 /* =========================================================
    바디체크 v21 — 하루 카드 2안(에디토리얼 미니멀) 한 줄 통일
    한 줄 = [카테고리 점 + 이름 48px] + [같은 높이(26px)·같은 라운드(8px) 버튼/칩]
-   행 사이 1px 헤어라인 · 켜짐은 차콜(#26232B) 채움 + 흰 글자
+   행 사이 1px 헤어라인 · 켜짐은 스톤 차콜 틴트(#ECEAEF · 테두리 없음) + 차콜 글자
    ========================================================= */
 .day-rows { margin-top: 6px; }
 .day-rows .orow {
@@ -1446,7 +1446,7 @@ a { color: inherit; }
   transition: background .15s, border-color .15s, color .15s;
 }
 .day-rows .obtn:active { transform: scale(.96); }
-.day-rows .obtn.on { background: #26232B; border-color: #26232B; color: #fff; font-weight: 800; }
+.day-rows .obtn.on { background: #ECEAEF; border-color: transparent; color: #2E2B33; font-weight: 800; }
 .day-rows .onum {
   font-size: 9px; font-weight: 800; color: #B5B1BC; white-space: nowrap;
   font-variant-numeric: tabular-nums; letter-spacing: -.01em;
@@ -1483,10 +1483,10 @@ a { color: inherit; }
 .day-rows .ochip .cpin {
   width: 7px; height: 7px; border-radius: 2px; background: #C6C3CC; margin-left: 4px; flex: 0 0 auto;
 }
-.day-rows .ochip.on { background: #26232B; border-color: #26232B; }
-.day-rows .ochip.on b { color: #fff; }
-.day-rows .ochip.on .ox { color: rgba(255, 255, 255, .62); }
-.day-rows .ochip.on .ox:active { background: rgba(255, 255, 255, .16); color: #fff; }
+.day-rows .ochip.on { background: #ECEAEF; border-color: transparent; }
+.day-rows .ochip.on b { color: #2E2B33; }
+.day-rows .ochip.on .ox { color: #6B6673; }   /* 연한 바탕 위 × 대비 4.7:1 */
+.day-rows .ochip.on .ox:active { background: #E0DDE5; color: #4A4652; }
 .day-rows .ochip.new { animation: rowIn .42s cubic-bezier(.22, 1.1, .36, 1); }
 .day-rows .ochip.new b { animation: flash 1.6s ease-out; }
 .day-rows .uempty {

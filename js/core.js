@@ -78,7 +78,14 @@ window.HL = window.HL || {};
     { cat: 'exercise', words: ['스트레칭', '스트레치'], name: '스트레칭', tags: ['운동'] },
     { cat: 'exercise', words: ['수영'], name: '수영', tags: ['운동', '유산소'] },
     { cat: 'exercise', words: ['홈트', '홈 트', '홈트레이닝'], name: '홈트', tags: ['운동', '홈트'] },
-    { cat: 'exercise', words: ['러닝', '달리기'], name: '러닝', tags: ['운동', '유산소'] },
+    { cat: 'exercise', words: ['러닝', '달리기', '런닝'], name: '러닝', tags: ['운동', '유산소'] },
+    /* v22 — 무게를 붙여 말하는 근력 운동 ("스쿼트 60kg"은 체중이 아니라 운동) */
+    { cat: 'exercise', words: ['스쿼트'], name: '스쿼트', tags: ['운동', '근력'] },
+    { cat: 'exercise', words: ['벤치프레스', '벤치 프레스', '벤치'], name: '벤치프레스', tags: ['운동', '근력'] },
+    { cat: 'exercise', words: ['데드리프트', '데드 리프트'], name: '데드리프트', tags: ['운동', '근력'] },
+    { cat: 'exercise', words: ['런지'], name: '런지', tags: ['운동', '근력'] },
+    { cat: 'exercise', words: ['플랭크'], name: '플랭크', tags: ['운동', '근력'] },
+    { cat: 'exercise', words: ['푸시업', '팔굽혀펴기', '푸쉬업'], name: '푸시업', tags: ['운동', '근력'] },
 
     /* 증상 · 컨디션 */
     { cat: 'symptom', words: ['눈 가려움', '눈가려움', '눈 간지', '눈이 간지', '눈 간지러', '눈시림', '눈 시림', '눈이 시', '눈 붓'], name: '눈 가려움', tags: ['눈가려움', '알레르기'] },
