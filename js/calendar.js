@@ -111,6 +111,8 @@
     if (caf) out.push({ cat: 'caffeine', text: caf.name });
     const ex = list.filter(e => e.cat === 'exercise')[0];
     if (ex) out.push({ cat: 'exercise', text: ex.name });
+    const memo = list.filter(e => e.cat === 'memo')[0];
+    if (memo) out.push({ cat: 'memo', text: memo.name });
     return out;
   };
 
@@ -136,7 +138,7 @@
   };
 
   /* ---------- 필터 칩 줄 + 전체 보기 토글 ---------- */
-  const CHIP_LIST = ['all', 'symptom', 'bp', 'sleep', 'exercise', 'weight', 'med', 'hospital', 'food', 'caffeine'];
+  const CHIP_LIST = ['all', 'symptom', 'bp', 'sleep', 'exercise', 'weight', 'med', 'hospital', 'food', 'caffeine', 'memo'];
   const ICON_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
   const ICON_DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 
@@ -247,7 +249,7 @@
         '<span style="--c:' + HL.CAT.hospital.color + '"><i></i>병원 <b>' + hospN + '회</b></span>';
     }
 
-    const order = ['bp', 'weight', 'sleep', 'symptom', 'exercise', 'food', 'caffeine', 'med', 'hospital'];
+    const order = ['bp', 'weight', 'sleep', 'symptom', 'exercise', 'food', 'caffeine', 'med', 'hospital', 'memo'];
     $('#legend').innerHTML = order.map(c =>
       '<span style="--c:' + HL.CAT[c].color + '"><i style="background:' + HL.CAT[c].color + '"></i>' + HL.CAT[c].label + '</span>'
     ).join('') + '<span class="lg-period"><i></i>생리</span>';
@@ -379,7 +381,7 @@
     return list.slice().sort((a, b) => (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0);
   }
 
-  const ROW_ORDER = ['bp', 'symptom', 'weight', 'med', 'hospital', 'food', 'caffeine', 'exercise'];
+  const ROW_ORDER = ['bp', 'symptom', 'weight', 'med', 'hospital', 'food', 'caffeine', 'exercise', 'memo'];
 
   HL.renderDay = function () {
     const k = HL.state.selected;

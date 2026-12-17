@@ -43,7 +43,7 @@
   };
 
   /* ---------------- 직접 입력 ---------------- */
-  const CAT_ORDER = ['period', 'bp', 'weight', 'sleep', 'symptom', 'exercise', 'food', 'caffeine', 'med', 'hospital'];
+  const CAT_ORDER = ['period', 'bp', 'weight', 'sleep', 'symptom', 'memo', 'exercise', 'food', 'caffeine', 'med', 'hospital'];
   let draft = null;
   let draftPhotoUrl = null;
 
@@ -100,8 +100,8 @@
     $('#intensityField').hidden = !(cat === 'symptom' || cat === 'exercise');
     $('#foodField').hidden = cat !== 'food';
     $('#hospFields').hidden = cat !== 'hospital';
-    $('#fNameLabel').textContent = cat === 'hospital' ? '병원명' : cat === 'med' ? '약 이름' : '항목';
-    $('#fName').placeholder = cat === 'hospital' ? '예: 한의원' : '예: 콧물';
+    $('#fNameLabel').textContent = cat === 'hospital' ? '병원명' : cat === 'med' ? '약 이름' : cat === 'memo' ? '내용' : '항목';
+    $('#fName').placeholder = cat === 'hospital' ? '예: 한의원' : cat === 'memo' ? '예: 물 1L 마심' : '예: 콧물';
 
     const presets = presetsFor(cat);
     $('#fChips').innerHTML = presets.map(p => '<button class="fchip" type="button" data-fchip="' + esc(p) + '">' + esc(p) + '</button>').join('');
@@ -269,7 +269,7 @@
     } else if (cat === 'sleep') {
       name = '수면';
     } else if (!name) {
-      HL.toast((cat === 'hospital' ? '병원명' : '항목') + '을 적어 주세요');
+      HL.toast((cat === 'hospital' ? '병원명' : cat === 'memo' ? '내용' : '항목') + '을 적어 주세요');
       $('#fName').focus();
       return;
     }

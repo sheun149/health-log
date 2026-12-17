@@ -396,10 +396,54 @@
   }
 
   function intensityOf(t) {
-    if (/(심해|심함|심하고|너무|유독|계속|종일|하루 종일|못 견|극심)/.test(t)) return '심함';
+    if (/(심해|심함|심하고|너무|유독|계속|종일|하루 종일|못 견|극심|최악)/.test(t)) return '심함';
     if (/(약간|조금|살짝|좀|가끔)/.test(t)) return '약함';
     return '';
   }
+
+  /* ---------------- v25 — 사전에 없는 말도 버리지 않는다 ----------------
+     "컨디션 좀 안 좋음" · "피부 가려움" · "물 1L 마심"처럼 HL.DICT에 없는 말도
+     날짜·시각·강도 말만 걷어 낸 핵심 문구로 남긴다.
+     핵심 문구에 몸이 아프거나 불편하다는 말이 있으면 증상·컨디션,
+     그 밖의 생활 말(물 · 차 · 산책 다녀옴)이면 메모 줄로 저장한다. */
+  const FREE_DATE_W = /(오늘|금일|어젯밤|어젠밤|어제\s*밤|어제|간밤|지난\s*밤|지난밤|그저께|그끄저께|그끄제|그제|내일|모레|명일)/g;
+  const FREE_TIME_W = /(자기\s*전|야식|오전|오후|아침|점심|저녁|새벽|밤|낮)/g;
+  const FREE_INTENSITY_W = /(하루\s*종일|심하게|심하고|심함|심해|너무나|너무|유독|계속|종일|약하게|약간|조금|살짝|가끔|많이|정말|진짜|완전|엄청|아주|되게|별로|그냥|갑자기|심한|약한)/g;
+  const FREE_PART_W = /(넘어서|지나서|부터|까지|정도|즈음|같아|같음|느낌|기분|요즘|인데|는데|그런데|했어|했음|했다|했는데|났어|났음|나서|나고|해서|지만)/g;
+  const FREE_JO_W = /^(이|가|은|는|을|를|에|에서|에게|으로|로|와|과|도|만|랑|이랑|하고|그리고|또|및|좀|만큼|보다|처럼|이나|나|요|서|쯤|그|저|뭐|뭐지|그러니까|그니까|저기|이거|그거|막|약간|어|으|음|아)$/;
+  /* 몸이 아프거나 불편하다는 말 → 증상·컨디션으로 */
+  const FREE_SYM_W = /(아프|아팠|아플|아픔|아파|아픈|아린|따가|따끔|쓰리|쓰라|쑤시|쑤셔|결리|결림|뭉침|뭉친|뻐근|시림|시린|시려|부음|부어|붓기|붓는|부종|답답|어지|현기|울렁|메스꺼|구역|토할|컨디션|몸살|피곤|기력|무기력|불편|통증|염증|열남|미열|발열|한기|오한|저림|저리|경련|쥐남|쥐가|가려|간지|두드러기|발진|가렵|시큰|욱신|아려|찌릿|쑤셔|부었|결려|뻐근하|힘이 없|기운이 없|숨이 차|숨차|목이 잠|갈증|불편하|무거|무겁|쳐지|처짐)/;
+  /* '1시간'·'30분'처럼 숫자·단위만 남은 조각은 기록이 아니다 */
+  const FREE_UNIT_ONLY = /^(?:\d{1,3}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)?\s*(?:시간|분|회|번|잔|개|세트|명|살|일|kg|㎏|g|ml|L|원|%)$/;
+  /* 한 문장에서 다른 항목이 이미 잡혔는데 남은 것이 '찍었어'·'먹었어' 같은 동사 꼬리뿐이면 기록으로 만들지 않는다 */
+  const FREE_TAIL_ONLY = /^(먹었어|먹었음|먹음|먹고|먹었다|마셨어|마셨음|마시고|마셨다|찍었어|찍었음|찍음|쟀어|쟀음|재봤어|봤어|다녀왔어|다녀옴|갔어|갔다|왔어|잤어|잤음|씻었어|씻음|냈어|줬어|샀어|사옴|틀었어|꺼놨어|나왔어|잠|함|했어|했음|해요|했다|옴|감)$/;
+
+  function freeformPhrase(seg) {
+    let t = ' ' + String(seg || '') + ' ';
+    t = t.replace(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/g, ' ');
+    t = t.replace(/(^|[^\d/])\d{1,2}\s*\/\s*\d{1,2}(?![\d/])/g, '$1 ');
+    t = t.replace(FREE_DATE_W, ' ');
+    /* '오후 3시 30분' · '3시' · '15:00' — '3시간'의 '시간'은 건드리지 않는다 */
+    t = t.replace(/(오전|오후|아침|점심|저녁|밤|새벽|낮)?\s*\d{1,2}\s*시(?!간)(?:\s*\d{1,2}\s*분|\s*반)?\s*(?:쯤|즈음|경)?/g, ' ');
+    t = t.replace(/\d{1,2}\s*:\s*\d{2}/g, ' ');
+    t = t.replace(FREE_TIME_W, ' ');
+    t = t.replace(FREE_INTENSITY_W, ' ');
+    t = t.replace(FREE_PART_W, ' ');
+    const toks = t.split(/\s+/)
+      .map(s => s.replace(/^[,.·、\-~()\[\]'"!?]+/, '').replace(/[,.·、\-~()\[\]'"!?]+$/, ''))
+      .filter(w => w && !FREE_JO_W.test(w));
+    if (toks.length && toks.every(w => FREE_UNIT_ONLY.test(w))) return null;   /* '1시간 30분' · '두 잔'만 남으면 무시 */
+    const phrase = toks.join(' ').replace(/\s+/g, ' ').trim();
+    if (!phrase) return null;
+    if (!/[가-힣A-Za-z]/.test(phrase)) return null;          /* 숫자·단위만 남으면 무시 */
+    if (FREE_UNIT_ONLY.test(phrase)) return null;
+    if (phrase.replace(/[^가-힣A-Za-z0-9]/g, '').length < 2) return null;   /* 1자 조사만 남은 조각 */
+    const sym = FREE_SYM_W.test(phrase);
+    /* '아기랑 산책'처럼 앞말만 떨어져 나온 2자 낱말은 기록이 아니다 */
+    if (!sym && phrase.replace(/[^가-힣A-Za-z0-9]/g, '').length < 3) return null;
+    return { phrase: phrase.length > 40 ? phrase.slice(0, 40) : phrase, sym: sym };
+  }
+  HL.freeformPhrase = freeformPhrase;
 
   /* v22 — '커피 두 잔'·'아아 세잔'처럼 숫자를 말로 써도 잔 수를 센다 */
   const CUP_WORD = { '한': 1, '하나': 1, '두': 2, '둘': 2, '세': 3, '셋': 3, '네': 4, '넷': 4,
@@ -441,9 +485,12 @@
       });
       rest = rest.replace(/혈압[^\d]{0,8}\d{2,3}\s*(?:\/|에|하고|,|\s)\s*\d{2,3}/, ' ');
       rest = rest.replace(/\d{2,3}\s*\/\s*\d{2,3}/, ' ');
-      /* v22 — 단위·'혈압' 없이 쓴 형태도 걷어 낸다 */
-      rest = rest.replace(new RegExp('\d{2,3}\\s*(?:에|하고|,)\\s*\\d{2,3}(?!\\d)(?!\\s*(?:분|시간|개|잔|회|번|세트|원|kg|㎏|g|ml|L|명|살|일))'), ' ');
+      /* v22 — 단위·'혈압' 없이 쓴 형태도 걷어 낸다
+         v25 — 문자열로 조립하면 역슬래시가 두 번 먹어 정규식이 안 맞았다('120에 80'이 남던 원인) → 리터럴로 */
+      rest = rest.replace(/\d{2,3}\s*(?:에|하고|,)\s*\d{2,3}(?!\d)(?!\s*(?:분|시간|개|잔|회|번|세트|원|kg|㎏|g|ml|L|명|살|일))/, ' ');
       rest = rest.replace(new RegExp('\\d{2,3}\\s+\\d{2,3}\\s*' + BP_MMHG), ' ');
+      /* v25 — '수축기 120 이완기 80' 형태도 걷어 낸다 */
+      rest = rest.replace(/수축기[^\d]{0,4}\d{2,3}[^\d]{1,8}이완기[^\d]{0,4}\d{2,3}/, ' ');
       rest = rest.replace(/(?:맥박|심박수?|맥박수|맥)\s*(?:은|이|는|:)?\s*\d{2,3}/, ' ');
       rest = rest.replace(/\d{2,3}\s*(?:bpm|BPM|비피엠)/, ' ');
     }
@@ -548,12 +595,13 @@
     const SPLIT = /\s*(?:[,、·\n]|그다음|다음에|그리고|이랑|하고|하구|해서|했는데|했어|였어|있고|나고|갔고|먹고|먹구|마시고|마시구|더니|및|또|랑)\s*/g;
     const segs = rest.split(SPLIT);
     const now = HL.nowTime();
+    const freeSegs = [];    /* v25 — 사전에 아무것도 안 걸린 조각 */
 
     segs.forEach(seg => {
       const t = seg.trim();
       if (!t || !/[0-9A-Za-z가-힣]/.test(t)) return;
       const hits = dictHits(t);
-      if (!hits.length) return;
+      if (!hits.length) { freeSegs.push(t); return; }
       /* '소청룡탕 복용' → 약 이름이 있으면 두루뭉실한 '약'은 따로 만들지 않는다(병원도 같다) */
       [['med', '약'], ['hospital', '병원']].forEach(pair => {
         if (!hits.some(h => h.d.cat === pair[0] && h.d.name !== pair[1])) return;
@@ -606,6 +654,30 @@
           timeStated: tt ? /(\d{1,2})\s*시(?!간)/.test(win) || /\d{1,2}:\d{2}/.test(win) : false
         });
       });
+    });
+
+    /* --- v25 — 사전에 안 걸린 조각도 버리지 않는다 ---
+       날짜·시각·강도 말을 걷어 낸 핵심 문구가 남으면 저장한다.
+       몸이 아프거나 불편하다는 말이면 증상·컨디션, 아니면 일반 메모. */
+    freeSegs.forEach(seg => {
+      const free = freeformPhrase(seg);
+      if (!free) return;
+      const phrase = free.phrase, sym = free.sym;
+      /* '영양제 다 먹었어'는 영양제 체크로 이미 끝난 문장 — 메모를 또 만들지 않는다 */
+      if (res.suppAll && /영양제/.test(phrase)) return;
+      /* 다른 항목이 이미 잡힌 문장의 동사 꼬리('오늘 아침 52.4kg 찍었어')는 버린다 */
+      if (!sym && (res.items.length || res.supp.length || res.period) && FREE_TAIL_ONLY.test(phrase)) return;
+      const tt = parseTime(seg);
+      res.items.push({
+        cat: sym ? 'symptom' : 'memo',
+        name: phrase,
+        tags: sym ? ['증상'] : [],
+        detail: '',
+        intensity: sym ? intensityOf(seg) : '',
+        time: tt,
+        timeStated: !!tt && (/(\d{1,2})\s*시(?!간)/.test(seg) || /\d{1,2}:\d{2}/.test(seg))
+      });
+      res.matched = true;
     });
 
     /* --- 같은 항목 병합: 같은 시간대이거나 한쪽에 시간이 없을 때만 ---

@@ -17,12 +17,14 @@ window.HL = window.HL || {};
     bp:       { key: 'bp',       label: '혈압',     short: '혈압',     color: '#E2675F', tint: '#FCE3E1', deep: '#A5372F' },
     weight:   { key: 'weight',   label: '체중·인바디', short: '체중',   color: '#5B5FD6', tint: '#E9E9FC', deep: '#383C9B' },
     sleep:    { key: 'sleep',    label: '수면',     short: '수면',     color: '#4F5D85', tint: '#E7EAF3', deep: '#2E3853' },
+    /* v25 — 사전에 없는 말도 버리지 않고 남기는 일반 메모 줄(물 · 차 · 산책 다녀옴 같은 생활 기록) */
+    memo:     { key: 'memo',     label: '메모',     short: '메모',     color: '#8A8794', tint: '#EFEEF2', deep: '#54515C' },
     /* v21 — 생리는 기록(생리 시작·끝)으로만 생기는 줄. 달력 필터·범례 목록에는 따로 넣지 않는다 */
     period:   { key: 'period',   label: '생리',     short: '생리',     color: '#E996B0', tint: '#FCE4EC', deep: '#A94A68' }
   };
-  HL.ORDER = ['bp', 'weight', 'sleep', 'symptom', 'med', 'hospital', 'food', 'caffeine', 'exercise'];
+  HL.ORDER = ['bp', 'weight', 'sleep', 'symptom', 'med', 'hospital', 'food', 'caffeine', 'exercise', 'memo'];
   // 달력 띠 우선순위 (혈압·체중·수면을 먼저)
-  HL.BAND_ORDER = ['bp', 'weight', 'sleep', 'symptom', 'med', 'hospital', 'food', 'caffeine', 'exercise'];
+  HL.BAND_ORDER = ['bp', 'weight', 'sleep', 'symptom', 'med', 'hospital', 'food', 'caffeine', 'exercise', 'memo'];
   HL.DOW = ['일', '월', '화', '수', '목', '금', '토'];
   HL.INTENSITY = ['약함', '보통', '심함'];
   HL.SLEEP_QUALITY = ['좋음', '보통', '설침'];
@@ -31,7 +33,8 @@ window.HL = window.HL || {};
     exercise: 'M6 14l3-4 3 3 4-6', symptom: 'M12 5v9M8.5 8.5h7',
     food: 'M7 4v6a2 2 0 004 0V4M9 10v10', caffeine: 'M5 8h11v4a4 4 0 01-4 4H9a4 4 0 01-4-4V8zm11 1h2a2.5 2.5 0 010 5h-2',
     med: 'M7 12h10M12 7v10', hospital: 'M12 6v8M8 10h8',
-    weight: 'M5 18h14M8 18l1.6-9h4.8L16 18M9.6 12h4.8', sleep: 'M20 14.5A8 8 0 019.5 4a8.4 8.4 0 105.5 12.5'
+    weight: 'M5 18h14M8 18l1.6-9h4.8L16 18M9.6 12h4.8', sleep: 'M20 14.5A8 8 0 019.5 4a8.4 8.4 0 105.5 12.5',
+    memo: 'M7 5h10M7 10h10M7 15h6'
   };
 
   /* ---------------- 유틸 ---------------- */
@@ -104,6 +107,24 @@ window.HL = window.HL || {};
     { cat: 'symptom', words: ['종일 졸', '종일졸', '하루 종일 졸', '너무 졸', '계속 졸', '자꾸 졸', '졸림', '졸려', '졸음', '낮잠', '잠이 쏟아'], name: '졸림', tags: ['졸림', '과다수면'] },
     { cat: 'symptom', words: ['어지럼', '어지러', '현기증'], name: '어지럼', tags: ['어지럼'] },
     { cat: 'symptom', words: ['소화', '더부룩', '속쓰림', '속 쓰림', '속 쓰', '속쓰', '속 아', '속이 아', '체한', '체했', '체하', '배 아', '배아', '배 아프', '배아프', '설사', '변비'], name: '소화불편', tags: ['소화'] },
+
+    /* v25 — 컨디션(좋음·나쁨을 구분) */
+    { cat: 'symptom', words: ['컨디션 안 좋', '컨디션안좋', '컨디션 안좋', '컨디션 저조', '컨디션저조', '컨디션 나쁨', '컨디션나쁨', '컨디션 별로', '컨디션별로', '컨디션 안 좋아',
+      '몸 상태 안 좋', '몸상태 안 좋', '몸상태안좋', '몸이 안 좋', '몸 안 좋'],
+      name: '컨디션 안 좋음', tags: ['컨디션', '저하'] },
+    { cat: 'symptom', words: ['컨디션 최악', '컨디션최악', '컨디션 엉망', '컨디션엉망'], name: '컨디션 최악', tags: ['컨디션', '저하'] },
+    { cat: 'symptom', words: ['컨디션 회복', '컨디션회복', '컨디션 좋아지', '컨디션좋아지', '몸이 좋아지'], name: '컨디션 회복', tags: ['컨디션', '회복'] },
+    { cat: 'symptom', words: ['컨디션 좋', '컨디션좋', '컨디션 괜찮', '컨디션괜찮', '컨디션 최상', '컨디션최상', '몸 상태 좋', '몸이 좋아'],
+      name: '컨디션 좋음', tags: ['컨디션', '좋음'] },
+
+    /* v25 — 흔한 피부·전신 증상 */
+    { cat: 'symptom', words: ['피부 가려움', '피부가려움', '피부 가려', '피부가 가려', '피부가려', '피부 가렵', '피부가렵', '몸이 가려', '몸 가려', '몸가려', '온몸이 가려', '가려움', '가려운', '가렵', '간지러움', '간지러', '간지럽'], name: '피부 가려움', tags: ['피부', '가려움'] },
+    { cat: 'symptom', words: ['두드러기', '두드러', '발진', '뾰루지', '수포'], name: '두드러기', tags: ['피부', '두드러기'] },
+    { cat: 'symptom', words: ['부종', '붓기', '붓는', '부었', '부어', '부음', '붓'], name: '부종', tags: ['부종', '붓기'] },
+    { cat: 'symptom', words: ['손목 뻐근', '손목뻐근', '손목 아프', '손목아프', '손목이 아프', '손목 통증', '손목통증', '손목 시', '손목시', '손목 저리', '손목저리', '손목 결리', '손목결리'],
+      name: '손목 통증', tags: ['손목', '근육'] },
+    { cat: 'symptom', words: ['발목 뻐근', '발목뻐근', '발목 아프', '발목아프', '발목 통증', '발목통증', '발목 시', '발목시', '발목 저리', '발목저리'],
+      name: '발목 통증', tags: ['발목', '근육'] },
 
     /* 체중 · 인바디 */
     { cat: 'weight', words: ['체중', '몸무게', '인바디', '체지방률', '체지방량', '골격근', '내장지방'], name: '체중', tags: ['체중', '인바디'] },
