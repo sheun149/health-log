@@ -417,13 +417,17 @@
   }
 
   HL.submitLine = function (text) {
+    /* v23 — 보내기(↑)·프리셋·음성 자동 기록 어느 길로 들어와도, 아직 열려 있는 음성 세션을 먼저 끊는다.
+       세션이 살아 있으면 뒤늦게 온 onresult / micStop의 micPaint()가 이미 비운 #lineInput에
+       이전 텍스트를 다시 채워 넣어, 다음 기록 때 일부러 지워야 했다. */
+    micKill();
     /* v20 — 달력에서 골라 둔 날짜(HL.state.selected)로 들어간다. 고른 날짜가 없으면 오늘.
        문장에 '오늘'·'어제'·'12/16' 같은 날짜말을 쓰면 파서가 그 날짜로 바꿔 준다(parsed.day). */
     const targetDate = HL.state.selected || HL.today();
     const parsed = HL.parseLine(text, targetDate);
     if (!parsed.matched) {
       HL.toast('어떤 기록인지 못 알아들었어요 · "아침 혈압 118/76" "유독 피곤함" "오후 3시 디카페인"처럼 써 보세요');
-      return;
+      return false;
     }
     const before = snapshot();
     const day = parsed.day || targetDate;
@@ -542,12 +546,16 @@
     if (perMsg) parts.push(perMsg);
     HL.toast(parts.join(' · '), { label: '되돌리기', fn: () => { restore(before); HL.toast('되돌렸어요'); } });
     setTimeout(() => { HL.state.newIds = []; }, 2600);
+    return true;   /* 기록됐는지 — 음성 자동 기록이 못 알아들었을 때 입력칸에 되돌려 놓는 데 쓴다 */
   };
 
   /* ---------------- 음성 ---------------- */
   /* iOS Safari는 SpeechRecognition 인스턴스를 다시 쓰면 두 번째부터 결과를 못 준다.
      → 누를 때마다 이전 인스턴스·타이머를 확실히 끊고 새로 만든다. */
-  const MIC_WAIT_FIRST = 6500, MIC_WAIT_IDLE = 7000, MIC_FINALIZE = 2500;
+  /* v23 — 확정 문장 뒤 무음 대기(MIC_FINALIZE) 2500 → 1800ms. 말이 끝나면 ↑ 없이 바로 기록되니
+     기다릴 이유가 줄었다. 다만 continuous에서 여러 항목을 이어 말할 때 끊기지 않게 1800ms로 둔다
+     (말이 이어지는 동안에는 interim이 와서 MIC_WAIT_IDLE 7000ms로 되돌아간다). */
+  const MIC_WAIT_FIRST = 6500, MIC_WAIT_IDLE = 7000, MIC_FINALIZE = 1800;
   const MIC_AGAIN = '잘 못 들었어요 · 다시 누르거나 키보드 🎙️ 받아쓰기를 써보세요';
   let recog = null, listening = false;
   let micBase = '', micFin = '', micInt = '', micHeard = false, micStopping = false, micNote = '';
@@ -605,10 +613,32 @@
     micBase = ''; micFin = ''; micInt = ''; micHeard = false; micNote = '';
     micUI(false);
   }
-  function micFinish(kind) {
-    const had = !!(micHeard && micText().trim());
-    const note = micNote;
+  /* 화면을 떠나거나 보내기로 세션을 끊을 때 — 인식·타이머·배지를 함께 정리 */
+  function micKill() {
+    if (!recog && !listening && !micStopping) return;
     micClear();
+    micHideIn(null);
+  }
+  /* v23 — 말이 끝나면 ↑ 없이 그대로 기록하고 입력칸을 완전히 비운다 */
+  function micAutoSubmit(text) {
+    const ok = HL.submitLine(text) !== false;
+    const inp = $('#lineInput');
+    /* 못 알아들은 문장은 지우지 않고 입력칸에 되돌려 고쳐 쓸 수 있게 */
+    if (inp) inp.value = ok ? '' : text;
+    return ok;
+  }
+  function micFinish(kind) {
+    const text = micHeard ? micText().trim() : '';
+    const had = !!text;
+    const note = micNote;
+    /* 권한·네트워크 에러(kind 'error')로 끊긴 건 자동 기록하지 않는다 — 입력칸에 남겨 확인·수정 */
+    const auto = had && kind !== 'error';
+    micClear();   /* 여기서 인스턴스·타이머를 모두 끊어 onend·2차 정리의 중복 기록을 막는다 */
+    if (auto) {
+      micHideIn(null);            /* '이렇게 들렸어요' 대신 기록 토스트(✓ … 되돌리기)만 보이게 */
+      micAutoSubmit(text);
+      return;
+    }
     if (had) {
       micBanner('이렇게 들렸어요 · ↑ 를 누르면 기록돼요');
       micHideIn(2200);
@@ -618,7 +648,7 @@
     if (note) HL.toast(note);
     else if (!had && kind === 'end') HL.toast('잘 못 들었어요 · 다시 눌러 말해 주세요');
     else if (kind === 'error') HL.toast('음성 인식이 멈췄어요 · 키보드로 입력해 주세요');
-    else if (kind === 'user') HL.toast(had ? '음성으로 받아썼어요 · ↑ 로 저장' : '음성 인식을 멈췄어요');
+    else if (kind === 'user') HL.toast('음성 인식을 멈췄어요');
   }
   function micStop(byUser) {
     if (!recog || micStopping) return;
@@ -714,11 +744,7 @@
     });
 
     /* 화면을 떠나거나 앱이 가려지면 마이크 세션을 확실히 끊는다 */
-    const killMic = () => {
-      if (!recog && !listening) return;
-      micClear();
-      micHideIn(null);
-    };
+    const killMic = () => { micKill(); };
     window.addEventListener('pagehide', killMic);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') killMic();

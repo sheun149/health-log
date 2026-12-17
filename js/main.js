@@ -191,8 +191,9 @@
       const input = $('#lineInput');
       const t = input.value.trim();
       if (!t) { input.focus(); return; }
-      HL.submitLine(t);
-      input.value = '';
+      /* v23 — submitLine 안에서 열려 있던 음성 세션을 먼저 끊으므로, 뒤늦은 onresult가
+         비운 입력칸을 다시 채우지 않는다. 못 알아본 문장은 지우지 않고 남겨 고칠 수 있게. */
+      if (HL.submitLine(t) !== false) input.value = '';
     });
 
     /* v20 — 날짜 배지를 누르면 오늘로 돌아간다 */
