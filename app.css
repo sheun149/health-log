@@ -1347,23 +1347,29 @@ a { color: inherit; }
 .iv-gh span { font-size: 11px; font-weight: 800; color: var(--ink-2); letter-spacing: -.03em; }
 .iv-gh b { font-size: 10px; font-weight: 800; color: var(--ink-4); font-variant-numeric: tabular-nums; }
 .iv-gcard { background: var(--card); border: 1px solid var(--line-soft); border-radius: 18px; box-shadow: var(--shadow); overflow: hidden; }
-.iv-row { display: flex; align-items: center; gap: 7px; width: 100%; padding: 9px 11px 9px 24px; border-bottom: 1px solid var(--line-soft); position: relative; text-align: left; }
+/* v24 — 불편 관리 행: 윗줄(이름·배지·최근/횟수) + 아래 카드 폭 전체 관리법 민트 띠 (2안) */
+.iv-row { display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 100%; padding: 9px 12px 10px 24px; border-bottom: 1px solid var(--line-soft); position: relative; text-align: left; }
 .iv-row:last-child { border-bottom: 0; }
-.iv-row::before { content: ''; position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 6px; height: 6px; border-radius: 50%; background: var(--rail, #D8D3CB); }
+.iv-row::before { content: ''; position: absolute; left: 11px; top: 18px; transform: translateY(-50%); width: 6px; height: 6px; border-radius: 50%; background: var(--rail, #D8D3CB); }
 .iv-row[data-s="warn"] { --rail: #E2675F; }
 .iv-row[data-s="manage"] { --rail: #D8D3CB; }
 .iv-row[data-s="good"] { --rail: #4FC3A8; }
 .iv-row[data-s="done"] { --rail: #8B8FE8; }
 .iv-row:active { background: #FCFBF9; }
-.iv-name { font-size: 13px; font-weight: 800; letter-spacing: -.035em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.iv-l1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.iv-name { font-size: 13.5px; font-weight: 800; letter-spacing: -.035em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .iv-badge { flex: 0 0 auto; font-size: 10px; font-weight: 800; padding: 3px 7px 3.5px; border-radius: 6px; letter-spacing: -.02em; white-space: nowrap; }
 .iv-badge[data-s="manage"] { background: #F1EFEA; color: var(--ink-2); }
 .iv-badge[data-s="good"] { background: #D8F0E7; color: #147A65; }
 .iv-badge[data-s="done"] { background: #EAEAFB; color: #3F429E; }
 .iv-badge[data-s="warn"] { background: #FCE3E1; color: #A5372F; }
-.iv-date { font-size: 9.5px; font-weight: 700; color: var(--ink-4); font-variant-numeric: tabular-nums; margin-left: auto; white-space: nowrap; }
-.iv-chev { color: var(--ink-4); flex: 0 0 auto; display: grid; place-items: center; }
-.iv-chev svg { width: 12px; height: 12px; }
+.iv-date { margin-left: auto; flex: 0 0 auto; font-size: 9.5px; font-weight: 700; color: var(--ink-4); font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap; }
+.iv-band { display: flex; align-items: flex-start; gap: 7px; margin-top: 7px; padding: 7px 9px 8px; border-radius: 10px; background: #F5FBF8; border: 1px solid rgba(79, 195, 168, .26); min-width: 0; }
+.iv-lab { flex: 0 0 auto; font-size: 8.5px; font-weight: 800; color: #5FA793; background: rgba(79, 195, 168, .13); padding: 3px 5px 3.5px; border-radius: 5px; letter-spacing: .02em; line-height: 1; margin-top: .5px; }
+.iv-txt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11.5px; font-weight: 700; color: #3B4A46; line-height: 1.5; letter-spacing: -.02em; word-break: keep-all; overflow-wrap: anywhere; min-width: 0; }
+.iv-band.is-empty { align-items: center; padding: 8px 9px; background: transparent; border: 1px dashed rgba(26, 22, 34, .15); }
+.iv-band.is-empty .iv-txt { display: block; color: var(--ink-4); }
+.iv-plus { font-weight: 800; color: #7DBEAE; margin-left: 2px; }
 .iv-foot { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 2px; padding: 12px 0 13px; border-radius: 16px; border: 1px dashed rgba(26, 22, 34, .16); background: rgba(255, 255, 255, .55); font-size: 11px; font-weight: 800; color: var(--ink-3); letter-spacing: -.02em; width: 100%; }
 .iv-foot svg { width: 12px; height: 12px; }
 

@@ -6,7 +6,6 @@
   'use strict';
   const $ = HL.$, esc = HL.esc;
 
-  const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5.5 15.5 12 9 18.5"/></svg>';
   const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>';
 
   let careEdit = false;   /* 관리법 태그 편집 중인가 (화면 상태라 저장하지 않음) */
@@ -107,11 +106,18 @@
         '<div class="iv-gcard">' + g.items.map(it => {
           const st = stageOf(it);
           const last = HL.issueLast(it);
+          const n = (it.log || []).length;
+          const care = (it.care || []).filter(c => c && String(c).trim());
+          const meta = (last ? HL.md(last) : '-') + (n ? ' · ' + n + '회' : '');
           return '<button class="iv-row" type="button" data-s="' + it.status + '" data-issue="' + esc(it.id) + '">' +
+            '<span class="iv-l1">' +
             '<span class="iv-name">' + esc(it.name) + '</span>' +
             '<span class="iv-badge" data-s="' + it.status + '">' + st.label + '</span>' +
-            '<span class="iv-date">' + (last ? HL.md(last) : '-') + '</span>' +
-            '<span class="iv-chev">' + ARROW + '</span>' +
+            '<span class="iv-date">' + meta + '</span>' +
+            '</span>' +
+            (care.length
+              ? '<span class="iv-band"><span class="iv-lab">관리법</span><span class="iv-txt">' + esc(care.join(' · ')) + '</span></span>'
+              : '<span class="iv-band is-empty" data-care-cta><span class="iv-txt">관리법 적기<b class="iv-plus">＋</b></span></span>') +
             '</button>';
         }).join('') + '</div></section>';
     });
@@ -185,12 +191,14 @@
     window.__issueOpen = it.id;
   }
 
-  HL.openIssue = function (id) {
+  HL.openIssue = function (id, opts) {
     const it = HL.issueById(id);
     if (!it) return;
-    careEdit = false;
+    careEdit = !!(opts && opts.care);
     paintIssue(it);
     HL.openSheet('issueSheet');
+    /* 관리법이 없어 ‘관리법 적기’를 누른 경우 바로 입력칸에 포커스 */
+    if (careEdit) { const input = $('#careNew'); if (input) input.focus(); }
   };
 
   function saveIssue(it) {
@@ -401,7 +409,7 @@
       if (preset) { HL.addIssuePreset(preset.getAttribute('data-issue-preset')); return; }
       if (ev.target.closest('[data-issue-add]')) { HL.openIssueForm(); return; }
       const row = ev.target.closest('[data-issue]');
-      if (row) HL.openIssue(row.getAttribute('data-issue'));
+      if (row) HL.openIssue(row.getAttribute('data-issue'), { care: !!ev.target.closest('[data-care-cta]') });
     });
 
     const body = $('#issueBody');
@@ -426,6 +434,7 @@
         it.care.splice(+del.getAttribute('data-care-del'), 1);
         saveIssue(it);
         paintIssue(it);
+        HL.renderIssues();
         return;
       }
       if (ev.target.closest('[data-care-add]')) {
@@ -437,6 +446,7 @@
         if (it.care.indexOf(v) === -1) it.care.push(v);
         saveIssue(it);
         paintIssue(it);
+        HL.renderIssues();
         const again = $('#careNew');
         if (again) again.focus();
         return;
