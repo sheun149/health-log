@@ -43,7 +43,7 @@
   };
 
   /* ---------------- 직접 입력 ---------------- */
-  const CAT_ORDER = ['bp', 'weight', 'sleep', 'symptom', 'exercise', 'food', 'caffeine', 'med', 'hospital'];
+  const CAT_ORDER = ['period', 'bp', 'weight', 'sleep', 'symptom', 'exercise', 'food', 'caffeine', 'med', 'hospital'];
   let draft = null;
   let draftPhotoUrl = null;
 
@@ -86,12 +86,17 @@
     }).join('');
 
     const cat = draft.cat;
-    const fixedName = cat === 'weight' || cat === 'sleep' || cat === 'bp';
+    const fixedName = cat === 'weight' || cat === 'sleep' || cat === 'bp' || cat === 'period';
     if ($('#dateRow')) $('#dateRow').hidden = cat === 'sleep';   /* v17 — 수면은 잠든·일어난 날짜로 대신 */
+    /* v21 — 생리는 날짜만 있으면 되므로 시간·메모 칸을 가린다 */
+    if ($('#dateRow')) $('#dateRow').classList.toggle('solo', cat === 'period');
+    if ($('#fTime')) $('#fTime').closest('.fcol').hidden = cat === 'period';
+    if ($('#memoField')) $('#memoField').hidden = cat === 'period';
     $('#nameField').hidden = fixedName;
     $('#bpFields').hidden = cat !== 'bp';
     $('#weightFields').hidden = cat !== 'weight';
     $('#sleepFields').hidden = cat !== 'sleep';
+    $('#periodFields').hidden = cat !== 'period';
     $('#intensityField').hidden = !(cat === 'symptom' || cat === 'exercise');
     $('#foodField').hidden = cat !== 'food';
     $('#hospFields').hidden = cat !== 'hospital';
@@ -103,6 +108,7 @@
     $('#nameList').innerHTML = presets.map(p => '<option value="' + esc(p) + '"></option>').join('');
 
     document.querySelectorAll('#fIntensity button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.intensity || '보통')));
+    document.querySelectorAll('#fPeriod button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.periodKind || 'start')));
     document.querySelectorAll('#fFood button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.food || '야식')));
     document.querySelectorAll('#fQuality button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.quality || '보통')));
     /* v17 — 수면 날짜 기본값은 시트를 연 날짜 */
@@ -236,6 +242,20 @@
     let date = $('#fDate').value || HL.today();
     let time = $('#fTime').value || HL.nowTime();
     const cat = draft.cat;
+    /* v21 — 생리는 기록(entries)이 아니라 주기(cycle)에 들어가고, 그 날 하루 카드에 생리 줄이 생긴다 */
+    if (cat === 'period') {
+      const kind = (document.querySelector('#fPeriod .is-on') || {}).getAttribute
+        ? document.querySelector('#fPeriod .is-on').getAttribute('data-v') : 'start';
+      const r = HL.periodAdd(date, kind);
+      HL.toast(r.msg);
+      if (!r.ok) return;
+      HL.state.month = date.slice(0, 7);
+      HL.state.selected = date;
+      HL.save(true);
+      HL.closeSheets();
+      HL.renderAll();
+      return;
+    }
     let name = $('#fName').value.trim();
     let sys = +$('#fSys').value, dia = +$('#fDia').value, pulse = +$('#fPulse').value;
     if (cat === 'bp') {
@@ -1174,6 +1194,12 @@
     document.querySelectorAll('#fQuality button').forEach(b => b.addEventListener('click', () => {
       document.querySelectorAll('#fQuality button').forEach(x => x.classList.remove('is-on'));
       b.classList.add('is-on');
+    }));
+    /* v21 — 생리 시작 / 생리 끝 */
+    document.querySelectorAll('#fPeriod button').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('#fPeriod button').forEach(x => x.classList.remove('is-on'));
+      b.classList.add('is-on');
+      if (draft) draft.periodKind = b.getAttribute('data-v');
     }));
     /* v15 — 잠든·일어난 때를 넣으면 수면 시간 자동 계산
        v17 — 날짜 입력·보정 */

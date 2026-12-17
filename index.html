@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="./app.css?v=20" />
+<link rel="stylesheet" href="./app.css?v=21" />
 </head>
 <body>
 <div class="app" id="app">
@@ -85,9 +85,7 @@
         </div>
         <div class="tl-count" id="dayCount">0건</div>
       </div>
-      <div class="supp-card" id="suppCard"></div>
-      <div class="cycle-actions" id="cycleActions"></div>
-      <div class="tl-rows" id="timeline"></div>
+      <div class="day-rows" id="dayRows"></div>
       <button class="add-row" id="dayAdd" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>
         이 날 기록 직접 추가
@@ -283,6 +281,14 @@
         <button type="button" data-v="설침">설침</button>
       </div>
     </div>
+    <div class="field" id="periodFields" hidden>
+      <label class="flabel">생리 기록 <em class="flabel-em">기록한 날에만 하루 카드에 생겨요</em></label>
+      <div class="seg3" id="fPeriod">
+        <button type="button" data-v="start" class="is-on">생리 시작</button>
+        <button type="button" data-v="end">생리 끝</button>
+      </div>
+      <p class="set-note" style="margin:7px 0 0">생리 끝은 시작일에서 14일 안쪽 날짜에 넣을 수 있어요</p>
+    </div>
     <div class="field" id="foodField">
       <label class="flabel">때</label>
       <div class="seg3" id="fFood">
@@ -297,7 +303,7 @@
         <label class="fcol"><span class="flabel">다음 진료일</span><input id="fNext" type="date" /></label>
       </div>
     </div>
-    <div class="field">
+    <div class="field" id="memoField">
       <label class="fcol"><span class="flabel">메모</span><textarea id="fMemo" rows="2" placeholder="선택"></textarea></label>
     </div>
   </div>
@@ -560,16 +566,16 @@
 <div class="toast" id="toast" hidden></div>
 
 <noscript><p style="padding:24px;text-align:center;font-size:13px">이 앱은 자바스크립트가 필요해요.</p></noscript>
-<script src="./js/core.js?v=20"></script>
-<script src="./js/db.js?v=20"></script>
-<script src="./js/parse.js?v=20"></script>
-<script src="./js/calendar.js?v=20"></script>
-<script src="./js/patterns.js?v=20"></script>
-<script src="./js/issues.js?v=20"></script>
-<script src="./js/sheets.js?v=20"></script>
-<script src="./js/checkup.js?v=20"></script>
-<script src="./js/supp.js?v=20"></script>
-<script src="./js/wh.js?v=20"></script>
-<script src="./js/main.js?v=20"></script>
+<script src="./js/core.js?v=21"></script>
+<script src="./js/db.js?v=21"></script>
+<script src="./js/parse.js?v=21"></script>
+<script src="./js/calendar.js?v=21"></script>
+<script src="./js/patterns.js?v=21"></script>
+<script src="./js/issues.js?v=21"></script>
+<script src="./js/sheets.js?v=21"></script>
+<script src="./js/checkup.js?v=21"></script>
+<script src="./js/supp.js?v=21"></script>
+<script src="./js/wh.js?v=21"></script>
+<script src="./js/main.js?v=21"></script>
 </body>
 </html>

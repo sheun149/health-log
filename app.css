@@ -1417,3 +1417,122 @@ a { color: inherit; }
 .iv-areapick { display: flex; flex-wrap: wrap; gap: 5px; }
 .iv-areapick button { padding: 7px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-size: 11px; font-weight: 800; color: var(--ink-3); letter-spacing: -.02em; }
 .iv-areapick button.is-on { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+/* =========================================================
+   바디체크 v21 — 하루 카드 2안(에디토리얼 미니멀) 한 줄 통일
+   한 줄 = [카테고리 점 + 이름 48px] + [같은 높이(26px)·같은 라운드(8px) 버튼/칩]
+   행 사이 1px 헤어라인 · 켜짐은 차콜(#26232B) 채움 + 흰 글자
+   ========================================================= */
+.day-rows { margin-top: 6px; }
+.day-rows .orow {
+  display: grid; grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center; column-gap: 8px; padding: 7px 0;
+}
+.day-rows .orow + .orow { border-top: 1px solid #F2F0F4; }
+.day-rows .orow:first-child { padding-top: 3px; }
+.day-rows .orow:last-child { padding-bottom: 4px; }
+.day-rows .olab {
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  font-size: 10px; font-weight: 800; color: #2B2833; letter-spacing: .005em;
+}
+.day-rows .olab .dt { width: 6px; height: 6px; border-radius: 50%; background: var(--c); flex: 0 0 auto; }
+.day-rows .obtns { display: flex; align-items: center; gap: 4px; min-width: 0; flex-wrap: wrap; row-gap: 4px; }
+
+.day-rows .obtn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex: 0 0 auto;
+  height: 26px; padding: 0 7px; border-radius: 8px; white-space: nowrap;
+  border: 1px solid #E2E0E6; background: #fff; color: #45424D;
+  font-size: 10.5px; font-weight: 700; letter-spacing: -.025em;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.day-rows .obtn:active { transform: scale(.96); }
+.day-rows .obtn.on { background: #26232B; border-color: #26232B; color: #fff; font-weight: 800; }
+.day-rows .onum {
+  font-size: 9px; font-weight: 800; color: #B5B1BC; white-space: nowrap;
+  font-variant-numeric: tabular-nums; letter-spacing: -.01em;
+}
+.day-rows .ospec {
+  display: inline-flex; align-items: center; gap: 1px; flex: 0 0 auto;
+  margin-left: 5px; font-size: 9px; font-weight: 800; color: #86838E;
+  letter-spacing: -.02em; white-space: nowrap;
+}
+.day-rows .ospec .ico { width: 9px; height: 9px; }
+
+.day-rows .ochip {
+  display: inline-flex; align-items: center; flex: 0 0 auto; height: 26px;
+  padding: 0 4px 0 8px; border-radius: 8px; max-width: 100%;
+  border: 1px solid #E2E0E6; background: #fff; white-space: nowrap; cursor: pointer;
+}
+.day-rows .ochip:active { transform: scale(.985); }
+.day-rows .ochip b { font-size: 11.5px; font-weight: 800; color: #23212A; letter-spacing: -.035em; white-space: nowrap; }
+.day-rows .ochip .ot {
+  font-style: normal; font-size: 8.6px; font-weight: 700; color: #A9A6B0;
+  font-variant-numeric: tabular-nums; letter-spacing: -.01em; margin-right: 5px; white-space: nowrap;
+}
+.day-rows .ochip i {
+  font-style: normal; font-size: 9px; font-weight: 700; color: #8E8B96;
+  margin-left: 4px; letter-spacing: -.025em; white-space: nowrap;
+}
+.day-rows .ochip .pd { font-size: 8.4px; font-weight: 800; color: #ADAAB4; margin-left: 5px; }
+.day-rows .ochip .ox {
+  width: 14px; height: 14px; border-radius: 50%; display: grid; place-items: center;
+  color: #C6C3CC; margin-left: 4px; flex: 0 0 auto;
+}
+.day-rows .ochip .ox .ico { width: 6px; height: 6px; display: block; }
+.day-rows .ochip .ox:active { background: #F3F1F5; color: #8E8B96; }
+.day-rows .ochip .cpin {
+  width: 7px; height: 7px; border-radius: 2px; background: #C6C3CC; margin-left: 4px; flex: 0 0 auto;
+}
+.day-rows .ochip.on { background: #26232B; border-color: #26232B; }
+.day-rows .ochip.on b { color: #fff; }
+.day-rows .ochip.on .ox { color: rgba(255, 255, 255, .62); }
+.day-rows .ochip.on .ox:active { background: rgba(255, 255, 255, .16); color: #fff; }
+.day-rows .ochip.new { animation: rowIn .42s cubic-bezier(.22, 1.1, .36, 1); }
+.day-rows .ochip.new b { animation: flash 1.6s ease-out; }
+.day-rows .uempty {
+  padding: 12px 2px 4px; font-size: 11px; font-weight: 600; color: var(--ink-4);
+  letter-spacing: -.015em; line-height: 1.5; border-top: 1px solid #F2F0F4; word-break: keep-all;
+}
+.day-rows .uempty b { font-weight: 800; color: var(--ink-3); }
+
+/* 좁은 폭 — 한 줄 유지 */
+@media (max-width: 375px) {
+  .day-rows .orow { column-gap: 7px; }
+  .day-rows .obtn { padding: 0 6px; font-size: 10px; letter-spacing: -.035em; }
+  .day-rows .onum { font-size: 8.6px; }
+  .day-rows .ospec { font-size: 8.6px; margin-left: 4px; }
+  .day-rows .ospec .ico { width: 8px; height: 8px; }
+  .day-rows .ochip { padding: 0 4px 0 7px; }
+  .day-rows .ochip b { font-size: 11px; }
+  .day-rows .ochip .ot { font-size: 8.4px; margin-right: 4px; }
+  .day-rows .ochip i { font-size: 8.6px; margin-left: 3px; }
+  .day-rows .ochip .pd { font-size: 8px; margin-left: 4px; }
+  .day-rows .ochip .ox { width: 13px; height: 13px; margin-left: 3px; }
+}
+@media (max-width: 348px) {
+  .day-rows .orow { grid-template-columns: 44px minmax(0, 1fr); column-gap: 6px; }
+  .day-rows .obtns { gap: 3px; }
+  .day-rows .obtn { padding: 0 5px; font-size: 9.8px; letter-spacing: -.04em; }
+  .day-rows .ochip b { font-size: 10.6px; letter-spacing: -.04em; }
+  .day-rows .ochip .ot { font-size: 8px; margin-right: 3px; }
+  .day-rows .ochip i { font-size: 8.2px; margin-left: 2px; }
+  .day-rows .olab { font-size: 9.5px; gap: 4px; }
+}
+
+/* 달력 3안 — 기상 시각과 수면 시간을 한 줄로: 7:00 (7.5h) */
+.bands .b.one3 {
+  display: flex; align-items: center; justify-content: center; gap: 1.6px;
+  height: 12px; line-height: 12px; padding: 0 1px; overflow: hidden;
+}
+.bands .b.one3 b { font-size: 7.4px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.bands .b.one3 i { font-style: normal; font-size: 6.9px; font-weight: 800; letter-spacing: -.02em;
+  opacity: .82; font-variant-numeric: tabular-nums; }
+.grid.xall .bands .b.one3 { height: auto; min-height: 12px; }
+.grid.xall .bands .b.one3 b, .grid.xall .bands .b.one3 i { white-space: nowrap; }
+@media (max-width: 372px) {
+  .bands .b.one3 b { font-size: 7.1px; letter-spacing: -.04em; }
+  .bands .b.one3 i { font-size: 6.6px; letter-spacing: -.03em; }
+}
+
+/* v21 — 생리 기록 시트: 날짜 칸이 한 줄 전체 */
+.row2.solo { grid-template-columns: 1fr; }

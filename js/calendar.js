@@ -52,7 +52,7 @@
     if (e.cat === 'weight') return { cat: 'weight', text: HL.weightBand(e), num: true };
     if (e.cat === 'sleep') {
       const p = HL.sleepBandParts(e);
-      return { cat: 'sleep', text: p.text, sub: p.sub, num: true };
+      return { cat: 'sleep', text: p.text, sub: p.sub, one: !!p.one, num: true };
     }
     return { cat: e.cat, text: e.name || HL.entryLabel(e) };
   }
@@ -204,7 +204,7 @@
         '<span class="dnum">' + d.getDate() + '</span>' +
         (shown.length ? '<span class="bands">' + shown.map(b => {
           const c = HL.CAT[b.cat];
-          return '<span class="b' + (b.num ? ' num' : '') + (b.sub ? ' two' : '') + (b.night ? ' night' : '') +
+          return '<span class="b' + (b.num ? ' num' : '') + (b.sub ? (b.one ? ' one3' : ' two') : '') + (b.night ? ' night' : '') +
             '" style="--t:' + c.tint + ';--d:' + c.deep + '">' +
             (b.sub ? '<b>' + esc(b.text) + '</b><i>' + esc(b.sub) + '</i>' : esc(b.text)) + '</span>';
         }).join('') + '</span>' : '') +
@@ -271,7 +271,114 @@
       : '한 줄로: "아침 혈압 118에 76"';
   };
 
-  /* ---------- 하루 카드 ---------- */
+  /* ---------- 하루 카드 (v21 — 2안 에디토리얼 미니멀) ----------
+     한 줄 = [카테고리 점 + 이름] + [버튼·기록 칩], 행 순서 생리 → 영양제 → 수면 → 혈압 → 증상 → 나머지.
+     생리·수면은 기록이 있을 때만 줄이 생기고, 영양제는 체크 영역이라 늘 보인다. */
+  const ARROW_SVG = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+  const X_SVG = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+  function shortText(s, n) {
+    s = String(s || '');
+    return s.length > n ? s.slice(0, n).trim() + '…' : s;
+  }
+
+  /* 생리 기록이 있는 날만 줄을 만든다 (예정일은 기록이 아니라서 줄 없음) */
+  HL.periodRow = function (k) {
+    const pi = HL.periodInfo(k);
+    if (!pi) return null;
+    if (pi.kind === 'exp-start' || pi.kind === 'expected') return null;
+    return { kind: pi.kind, day: pi.day, period: pi.period || null };
+  };
+
+  function rowHtml(cat, label, inner, cls) {
+    const C = HL.CAT[cat] || HL.CAT.symptom;
+    return '<div class="orow' + (cls ? ' ' + cls : '') + '" style="--c:' + C.color + '">' +
+      '<span class="olab"><i class="dt"></i>' + esc(label) + '</span>' +
+      '<div class="obtns">' + inner + '</div></div>';
+  }
+
+  function periodRowHtml(pr) {
+    const dayChip = '<span class="ochip ro"><b>생리 ' + pr.day + '일차</b></span>';
+    let chips;
+    if (pr.kind === 'start') {
+      chips = '<span class="ochip on"><b>생리 시작</b>' +
+        '<button class="ox" type="button" data-per="start" aria-label="생리 시작 기록 삭제">' + X_SVG + '</button></span>' + dayChip;
+    } else if (pr.kind === 'end') {
+      chips = dayChip + '<span class="ochip on"><b>생리 끝</b>' +
+        '<button class="ox" type="button" data-per="end" aria-label="생리 끝 기록 삭제">' + X_SVG + '</button></span>';
+    } else {
+      chips = dayChip;
+    }
+    return rowHtml('period', '생리', chips);
+  }
+
+  function suppRowHtml(k) {
+    const items = HL.suppItemsFor(k);
+    const done = HL.suppDone(k);
+    const all = items.length > 0 && done.length >= items.length;
+    let inner = '';
+    if (!items.length) {
+      inner = '<button class="obtn" type="button" data-open-suppspec>영양제 등록</button>';
+    } else {
+      inner = '<button class="obtn' + (all ? ' on' : '') + '" type="button" data-supp-all aria-pressed="' + (all ? 'true' : 'false') + '">전체</button>' +
+        items.map(n => '<button class="obtn' + (done.indexOf(n) !== -1 ? ' on' : '') + '" type="button" data-supp="' + esc(n) + '">' + esc(n) + '</button>').join('') +
+        '<span class="onum">' + done.length + '/' + items.length + '</span>';
+    }
+    inner += '<button class="ospec" type="button" data-open-suppspec>스펙' + ARROW_SVG + '</button>';
+    return rowHtml('med', '영양제', inner);
+  }
+
+  /* 칩 하나 = 기록 하나. 시간은 앞에 작게, 값은 굵게, 지우기는 오른쪽 동그라미 */
+  function ochipHtml(e) {
+    const p = chipParts(e);
+    const nw = HL.state.newIds.indexOf(e.id) !== -1 ? ' new' : '';
+    const bits = p.bits.map(b => shortText(b, 12)).filter(Boolean).slice(0, 2).join(' · ');
+    const pin = e.photo ? '<span class="cpin" aria-label="사진 첨부됨"></span>' : '';
+    return '<span class="ochip' + nw + '" role="button" tabindex="0" data-id="' + e.id + '" title="' + esc(e.name || '') + '">' +
+      (e.time ? '<i class="ot">' + esc(e.time) + '</i>' : '') +
+      '<b>' + esc(p.main) + '</b>' + pin +
+      (bits ? '<i>' + esc(bits) + '</i>' : '') +
+      '<button class="ox" type="button" data-del="' + e.id + '" aria-label="' + esc(p.main) + ' 삭제">' + X_SVG + '</button></span>';
+  }
+
+  /* 수면 — 기록이 있으면 `기상 07:00 (7시간 30분) ×` + `취침 23:30 12/15` 두 칩 */
+  function sleepChips(e, k) {
+    const h = HL.sleepHours(e);
+    const id = e.id;
+    const out = [];
+    const delBtn = opt => '<button class="ox" type="button" data-del="' + id + '" aria-label="' + esc(opt) + ' 삭제">' + X_SVG + '</button>';
+    const dur = h != null ? '<i>(' + esc(HL.fmtHours(h)) + ')</i>' : '';
+    if (e.__sleepStartOn) {
+      /* 잠든 날 카드에서는 취침만 (기록은 기상일 하나, 지우기 없음) */
+      return '<span class="ochip ro" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
+        '<b>취침 ' + esc(HL.fmtTime(e.sleepStart)) + '</b></span>';
+    }
+    if (e.sleepEnd) {
+      out.push('<span class="ochip" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
+        '<b>기상 ' + esc(HL.fmtTime(e.sleepEnd)) + '</b>' + dur + delBtn('기상 ' + HL.fmtTime(e.sleepEnd)) + '</span>');
+    } else if (e.sleepStart) {
+      out.push('<span class="ochip" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
+        '<b>취침 ' + esc(HL.fmtTime(e.sleepStart)) + '</b>' + delBtn('취침 ' + HL.fmtTime(e.sleepStart)) + '</span>');
+    } else if (h != null) {
+      out.push('<span class="ochip" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
+        '<b>' + esc(HL.fmtHours(h)) + '</b>' + delBtn(HL.fmtHours(h)) + '</span>');
+    }
+    /* 기상이 있으면 같은 기록의 취침도 함께 (날짜가 다르면 12/15) */
+    if (e.sleepEnd && e.sleepStart) {
+      const sd = HL.sleepStartDateOf(e);
+      out.push('<span class="ochip ro" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
+        '<b>취침 ' + esc(HL.fmtTime(e.sleepStart)) + '</b>' +
+        (sd && sd !== k ? '<i class="pd">' + esc(HL.md(sd)) + '</i>' : '') + '</span>');
+    }
+    return out.join('');
+  }
+
+  function byTime(list) {
+    return list.slice().sort((a, b) => (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0);
+  }
+
+  const ROW_ORDER = ['bp', 'symptom', 'weight', 'med', 'hospital', 'food', 'caffeine', 'exercise'];
+
   HL.renderDay = function () {
     const k = HL.state.selected;
     HL.renderComposerDay();
@@ -289,83 +396,32 @@
         ? (k === today ? '오늘 남긴 기록' : '이 날 남긴 기록')
         : (k === today ? '아직 기록이 없어요' : '이 날은 기록이 없어요'));
     $('#dayCount').textContent = shown.length + '건';
-
-    /* 카테고리는 아래 묶음 머리줄에서 보여 주므로 위 칩 줄은 비워 둔다 */
     $('#dayCats').innerHTML = '';
 
-    /* 생리 시작 / 끝 */
-    const pi = HL.periodInfo(k);
-    const isStart = !!(pi && pi.kind === 'start');
-    /* 시작일에서 14일 안쪽이면 기간(5일) 설정과 상관없이 `생리 끝`을 누를 수 있다 */
-    const recentP = HL.periods().filter(p => p.start <= k && HL.diffDays(p.start, k) <= 14);
-    const canEnd = recentP.length > 0;
-    const isEnd = !!(pi && pi.kind === 'end');
-    $('#cycleActions').innerHTML =
-      '<button class="cy-btn' + (isStart ? ' on' : '') + '" type="button" data-cycle="start">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 6v12M6 12h12"/></svg>' +
-      (isStart ? '생리 시작일' : '생리 시작') + '</button>' +
-      '<button class="cy-btn end' + (isEnd ? ' on' : '') + '" type="button" data-cycle="end"' + (canEnd ? '' : ' disabled style="opacity:.45"') + '>' +
-      (isEnd ? '생리 끝난 날' : '생리 끝') + '</button>';
-
-    /* 영양제 */
-    const items = HL.suppItemsFor(k);
-    const done = HL.suppDone(k);
-    const sc = { done: done.length, total: items.length };
-    const supp = $('#suppCard');
-    supp.hidden = flt.length > 0 && flt.indexOf('med') === -1;
-    if (!items.length) {
-      supp.className = 'supp-card off';
-      supp.innerHTML = '<div class="supp-head"><span class="supp-title"><i class="dot"></i>영양제 루틴</span>' +
-        '<button class="supp-link" type="button" data-open-suppspec>영양제 · 스펙' + ARROW_SVG + '</button></div>' +
-        '<div class="supp-hint">성분을 등록하면 한 번에 체크하고, 먹는 제품 스펙까지 남길 수 있어요</div>';
-    } else {
-      const all = sc.done >= sc.total;
-      supp.className = 'supp-card' + (all ? '' : '');
-      supp.innerHTML =
-        '<div class="supp-head"><span class="supp-title"><i class="dot"></i>' + (k === today ? '오늘' : HL.md(k)) + ' 영양제</span>' +
-        '<span class="supp-n">' + sc.done + '/' + sc.total + '</span>' +
-        '<button class="supp-link" type="button" data-open-suppspec>제품 스펙 · 비교' + ARROW_SVG + '</button></div>' +
-        '<button class="supp-all' + (all ? ' done' : '') + '" type="button" data-supp-all>' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5 10-11"/></svg>' +
-        (all ? sc.total + '종 모두 체크됨 · 다시 누르면 해제' : '영양제 ' + sc.total + '종 한 번에 체크') + '</button>' +
-        '<div class="supp-items">' + items.map(n =>
-          '<button class="supp-item' + (done.indexOf(n) !== -1 ? ' on' : '') + '" type="button" data-supp="' + esc(n) + '">' +
-          '<i></i>' + esc(n) + '</button>'
-        ).join('') + '</div>';
-    }
-
-    /* 타임라인 */
+    const rows = [];
+    /* 1) 생리 — 기록을 추가한 날에만 */
+    const pr = passFilter({ cat: 'period' }) ? HL.periodRow(k) : null;
+    if (pr) rows.push(periodRowHtml(pr));
+    /* 2) 영양제 — 체크 영역이라 늘 표시 */
+    rows.push(suppRowHtml(k));
+    /* 3) 수면 — 기록이 있을 때만 (버튼 없음) */
+    const sleeps = byTime(shown.filter(e => e.cat === 'sleep'));
+    if (sleeps.length) rows.push(rowHtml('sleep', '수면', sleeps.map(e => sleepChips(e, k)).join('')));
+    /* 4) 나머지 카테고리 — 기록이 있는 줄만 */
+    ROW_ORDER.forEach(cat => {
+      const its = byTime(shown.filter(e => e.cat === cat));
+      if (!its.length) return;
+      rows.push(rowHtml(cat, HL.CAT[cat].short, its.map(ochipHtml).join('')));
+    });
     if (!shown.length) {
-      $('#timeline').innerHTML = flt.length && all.length
-        ? '<div class="empty"><p>고른 카테고리 기록은 없어요</p><small>이 날은 다른 기록 ' + all.length + '건이 있어요 · 달력 아래 <b>필터 끄기</b>로 모두 볼 수 있어요</small></div>'
-        : '<div class="empty"><p>이 날은 기록이 없어요</p><small>아래 한 줄 입력으로 바로 남길 수 있어요</small></div>';
-      return;
+      rows.push(flt.length && all.length
+        ? '<div class="uempty">고른 카테고리 기록은 없어요 · 다른 기록 ' + all.length + '건은 <b>필터 끄기</b>로 볼 수 있어요</div>'
+        : '<div class="uempty">이 날은 기록이 없어요 · 아래 한 줄 입력이나 <b>이 날 기록 직접 추가</b>로 남길 수 있어요</div>');
     }
-    $('#timeline').innerHTML = groupsHtml(shown);
+    $('#dayRows').innerHTML = rows.join('');
   };
 
-  /* ---------- 타임라인: 카테고리 묶음 + 컬러 칩 (전 카테고리 같은 형식) ---------- */
-  const ARROW_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
-  const X_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-
-  function groupsOf(list) {
-    const map = new Map();
-    list.forEach(e => { if (!map.has(e.cat)) map.set(e.cat, []); map.get(e.cat).push(e); });
-    const groups = Array.from(map.entries()).map(([cat, items]) => ({ cat: cat, items: items }));
-    groups.forEach(g => g.items.sort((a, b) => (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0));
-    groups.sort((a, b) => {
-      const ta = a.items[0].time || '', tb = b.items[0].time || '';
-      if (ta !== tb) return ta < tb ? -1 : 1;
-      return HL.ORDER.indexOf(a.cat) - HL.ORDER.indexOf(b.cat);
-    });
-    return groups;
-  }
-
-  function shortText(s, n) {
-    s = String(s || '');
-    return s.length > n ? s.slice(0, n).trim() + '…' : s;
-  }
-
+  /* ---------- 칩 내용 (카테고리별) ---------- */
   function chipParts(e) {
     let main = '', bits = [];
     if (e.cat === 'bp') {
@@ -378,29 +434,11 @@
       else if (e.muscle != null) bits.push('골격근 ' + e.muscle + 'kg');
       if (e.memo) bits.push(e.memo);
     } else if (e.cat === 'sleep') {
-      /* v19 — 기상일에는 `기상 07:00` 옆에 수면 시간, 잠든 날에는 `취침 23:30` */
-      const h = HL.sleepHours(e);
-      if (e.__sleepStartOn) {
-        main = '취침 ' + HL.fmtTime(e.sleepStart);
-        const ed = HL.sleepEndDateOf(e), et = HL.fmtTime(e.sleepEnd);
-        if (et) bits.push('기상 ' + (ed && ed !== e.__sleepStartOn ? HL.md(ed) + ' ' : '') + et);
-        if (h != null) bits.push(HL.fmtHours(h));
-      } else if (e.sleepEnd) {
-        main = '기상 ' + HL.fmtTime(e.sleepEnd);
-        if (h != null) bits.push(HL.fmtHours(h));
-        const sd = HL.sleepStartDateOf(e), ed = HL.sleepEndDateOf(e);
-        if (e.sleepStart && sd && ed && sd !== ed) bits.push('취침 ' + HL.md(sd) + ' ' + HL.fmtTime(e.sleepStart));
-      } else if (e.sleepStart) {
-        main = '취침 ' + HL.fmtTime(e.sleepStart);
-      } else if (h != null) {
-        main = HL.fmtHours(h);
-      } else {
-        main = '수면';
-      }
-      const q = [e.quality, e.wakes != null ? '깬 ' + e.wakes + '번' : ''].filter(Boolean).join(' ');
-      if (q) bits.push(q);
-      if (e.memo) bits.push(e.memo);
-    } else if (e.cat === 'exercise') {      main = shortText(e.part || e.name, 14);
+      /* v21 — 수면은 sleepChips가 두 칩으로 그린다 */
+      main = HL.sleepLabel(e);
+      if (e.quality) bits.push(e.quality);
+    } else if (e.cat === 'exercise') {
+      main = shortText(e.part || e.name, 14);
       if (e.intensity) bits.push(e.intensity);
       if (e.memo) bits.push(e.memo);
     } else if (e.cat === 'hospital') {
@@ -414,43 +452,7 @@
       if (e.detail) bits.push(e.detail);
       if (e.memo) bits.push(e.memo);
     }
-    return { main: main || HL.entryLabel(e), bits: bits, wide: e.cat === 'sleep' && bits.length > 1 };
-  }
-
-  function chipHtml(e) {
-    const C = HL.CAT[e.cat] || HL.CAT.symptom;
-    const p = chipParts(e);
-    const nw = HL.state.newIds.indexOf(e.id) !== -1 ? ' new' : '';
-    const src = e.src === 'workout-hub' ? '<em class="src">운동허브</em>' : '';
-    const pin = e.photo ? '<span class="cpin" aria-label="사진 첨부됨"></span>' : '';
-    let md = '';
-    const lim = e.cat === 'sleep' ? 18 : 12;
-    p.bits.slice(0, 2).forEach((b, i) => {
-      md += (i ? '<span class="dot">·</span>' : '') + '<span class="cd">' + esc(shortText(b, lim)) + '</span>';
-    });
-    /* v19 — 잠든 날짜에 대신 보여 주는 취침 줄은 지우기 버튼 없이 (기록은 기상일 하나) */
-    const del = e.__sleepStartOn ? '' : '<button class="cx" type="button" data-del="' + e.id + '" aria-label="' + esc(p.main) + ' 삭제">' + X_SVG + '</button>';
-    return '<span class="chip' + (p.wide ? ' wide' : '') + nw + '" role="button" tabindex="0" data-id="' + e.id + '" title="' + esc(e.name || '') + '" style="--t:' + C.tint + ';--d:' + C.deep + '">' +
-      '<span class="ct">' + esc(e.time || '') + '</span><b>' + esc(p.main) + '</b>' + pin +
-      (md ? '<span class="md">' + md + '</span>' : '') + src + del + '</span>';
-  }
-
-  function groupsHtml(list) {
-    return groupsOf(list).map(g => {
-      const C = HL.CAT[g.cat] || HL.CAT.symptom;
-      const times = g.items.map(e => e.time || '').filter(Boolean);
-      let gtime = times[0] || '';
-      if (times.length > 1) {
-        const a = times[0], b = times[times.length - 1];
-        gtime = a === b ? a : a + ' – ' + b;
-      }
-      const nw = g.items.some(e => HL.state.newIds.indexOf(e.id) !== -1) ? ' new' : '';
-      return '<div class="grp' + nw + '" style="--t:' + C.tint + ';--d:' + C.deep + '">' +
-        '<div class="gh"><span class="gb">' + C.short + '</span>' +
-        (gtime ? '<span class="gtime">' + esc(gtime) + '</span>' : '') +
-        '<span class="gn">' + g.items.length + '개</span></div>' +
-        '<div class="chips">' + g.items.map(chipHtml).join('') + '</div></div>';
-    }).join('');
+    return { main: main || HL.entryLabel(e), bits: bits };
   }
 
   /* ---------- 동작 ---------- */
@@ -474,46 +476,61 @@
     HL.renderDay();
   };
 
-  HL.togglePeriodStart = function (k) {
-    const ps = HL.periods();
-    const hit = ps.find(p => p.start === k);
-    if (hit) {
-      HL.state.cycle.periods = ps.filter(p => p !== hit);
-      HL.toast(HL.md(k) + ' 생리 시작 기록을 지웠어요');
-    } else {
-      HL.state.cycle.periods = ps.concat([{ start: k, end: null }]);
-      HL.toast(HL.md(k) + ' 생리 시작 · 다음 예정일을 계산했어요');
-    }
+  /* ---------- 생리 기록 (v21 — 기록을 추가할 때만 하루 카드에 생리 줄이 생긴다) ---------- */
+  function afterPeriodChange() {
     HL.save();
     HL.renderCycleStrip();
     HL.renderCalendar();
     HL.renderDay();
     if (HL.renderPatterns) HL.renderPatterns();
+  }
+
+  /* kind: 'start' | 'end' — 시트·한 줄 입력에서 부른다. {ok, msg}를 돌려준다 */
+  HL.periodAdd = function (k, kind) {
+    const ps = HL.periods();
+    if (kind === 'end') {
+      /* 기간(기본 5일) 설정과 상관없이 시작일에서 14일 안쪽이면 끝을 잡을 수 있다 */
+      const hit = ps.filter(p => p.start <= k && HL.diffDays(p.start, k) <= 14).slice(-1)[0];
+      if (!hit) {
+        const last = ps.filter(p => p.start <= k).slice(-1)[0];
+        return { ok: false, msg: last
+          ? HL.md(last.start) + ' 시작 기록은 14일이 지나 끝을 잡을 수 없어요 · 그날 생리 시작으로 다시 기록해 주세요'
+          : '생리 시작을 먼저 기록해 주세요' };
+      }
+      if (hit.end === k) return { ok: false, msg: HL.md(k) + '은 이미 생리 끝난 날이에요' };
+      hit.end = k;
+      HL.state.cycle.periods = ps;
+      afterPeriodChange();
+      return { ok: true, msg: HL.md(k) + ' 생리 끝 · ' + (HL.diffDays(hit.start, k) + 1) + '일로 기록했어요' };
+    }
+    if (ps.some(p => p.start === k)) return { ok: false, msg: HL.md(k) + '은 이미 생리 시작일이에요' };
+    HL.state.cycle.periods = ps.concat([{ start: k, end: null }]);
+    afterPeriodChange();
+    return { ok: true, msg: HL.md(k) + ' 생리 시작 · 다음 예정일을 계산했어요' };
   };
 
-  HL.togglePeriodEnd = function (k) {
+  /* 하루 카드 생리 칩의 × — 시작은 그 주기 기록 자체를, 끝은 종료일만 지운다 */
+  HL.periodRemove = function (k, kind) {
     const ps = HL.periods();
-    /* 기간 설정(기본 5일)과 상관없이, 시작일에서 14일 안쪽인 가장 최근 기록에 종료일을 잡는다 */
-    const hit = ps.filter(p => p.start <= k && HL.diffDays(p.start, k) <= 14).slice(-1)[0];
-    if (!hit) {
-      const last = ps.filter(p => p.start <= k).slice(-1)[0];
-      if (last) HL.toast(HL.md(last.start) + ' 시작 기록은 14일이 지나 종료일을 잡을 수 없어요 · 그날 생리 시작을 다시 눌러 주세요');
-      else HL.toast('생리 시작일을 먼저 기록해 주세요');
+    if (kind === 'end') {
+      const hit = ps.filter(p => p.start <= k && p.end === k).slice(-1)[0];
+      if (!hit) return;
+      hit.end = null;
+      HL.state.cycle.periods = ps;
+      afterPeriodChange();
+      HL.toast('생리 끝 기록을 지웠어요');
       return;
     }
-    if (k < hit.start) { HL.toast('시작일보다 앞선 날짜예요'); return; }
-    if (hit.end === k) {
-      hit.end = null;
-      HL.toast('생리 종료일을 지웠어요');
-    } else {
-      hit.end = k;
-      HL.toast(HL.md(k) + ' 생리 종료 · ' + (HL.diffDays(hit.start, k) + 1) + '일로 기록했어요');
-    }
-    HL.save();
-    HL.renderCycleStrip();
-    HL.renderCalendar();
-    HL.renderDay();
-    if (HL.renderPatterns) HL.renderPatterns();
+    const hit = ps.find(p => p.start === k);
+    if (!hit) return;
+    HL.state.cycle.periods = ps.filter(p => p !== hit);
+    afterPeriodChange();
+    HL.toast(HL.md(k) + ' 생리 시작 기록을 지웠어요', {
+      label: '되돌리기', fn: () => {
+        HL.state.cycle.periods = HL.periods().concat([hit]);
+        afterPeriodChange(); HL.toast('되돌렸어요');
+      }
+    });
   };
 
   HL.toggleSuppAll = function (k) {

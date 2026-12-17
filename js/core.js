@@ -16,7 +16,9 @@ window.HL = window.HL || {};
     hospital: { key: 'hospital', label: '병원',     short: '병원',     color: '#6BA3E4', tint: '#EAF2FD', deep: '#2A63A6' },
     bp:       { key: 'bp',       label: '혈압',     short: '혈압',     color: '#E2675F', tint: '#FCE3E1', deep: '#A5372F' },
     weight:   { key: 'weight',   label: '체중·인바디', short: '체중',   color: '#5B5FD6', tint: '#E9E9FC', deep: '#383C9B' },
-    sleep:    { key: 'sleep',    label: '수면',     short: '수면',     color: '#4F5D85', tint: '#E7EAF3', deep: '#2E3853' }
+    sleep:    { key: 'sleep',    label: '수면',     short: '수면',     color: '#4F5D85', tint: '#E7EAF3', deep: '#2E3853' },
+    /* v21 — 생리는 기록(생리 시작·끝)으로만 생기는 줄. 달력 필터·범례 목록에는 따로 넣지 않는다 */
+    period:   { key: 'period',   label: '생리',     short: '생리',     color: '#E996B0', tint: '#FCE4EC', deep: '#A94A68' }
   };
   HL.ORDER = ['bp', 'weight', 'sleep', 'symptom', 'med', 'hospital', 'food', 'caffeine', 'exercise'];
   // 달력 띠 우선순위 (혈압·체중·수면을 먼저)
@@ -296,11 +298,13 @@ window.HL = window.HL || {};
     if (h != null) return HL.fmtHours(h);
     return '-';
   };
-  /* v19 — 달력 띠는 두 줄: 「기상 07:00」 + 「7h30m」 */
+  /* v19 — 달력 띠는 두 줄: 「기상 07:00」 + 「7h30m」
+     v21 — 달력 3안: 기상 시각과 수면 시간을 한 줄로 「7:00 (7.5h)」 */
   HL.sleepBandParts = function (e) {
     const h = HL.sleepHours(e);
     if (e && e.sleepEnd) {
-      return { text: '기상 ' + HL.fmtTime(e.sleepEnd), sub: h != null ? HL.fmtHoursShort(h) : '' };
+      const t = String(HL.fmtTime(e.sleepEnd)).replace(/^0/, '');
+      return { text: t, sub: h != null ? '(' + HL.fmtHoursShort(h) + ')' : '', one: true };
     }
     if (e && e.sleepStart) return { text: '취침 ' + HL.fmtTime(e.sleepStart), sub: '' };
     return { text: h != null ? HL.fmtHoursShort(h) : '-', sub: '' };

@@ -121,30 +121,23 @@
       HL.selectDate(k);
     });
 
-    $('#cycleActions').addEventListener('click', ev => {
-      const b = ev.target.closest('[data-cycle]');
-      if (!b || b.disabled) return;
-      if (b.getAttribute('data-cycle') === 'start') HL.togglePeriodStart(HL.state.selected);
-      else HL.togglePeriodEnd(HL.state.selected);
-    });
-
-    $('#suppCard').addEventListener('click', ev => {
+    /* v21 — 하루 카드 한 줄(영양제 버튼·스펙 · 생리 칩 · 기록 칩) 한 곳에서 받는다 */
+    $('#dayRows').addEventListener('click', ev => {
+      const per = ev.target.closest('[data-per]');
+      if (per) { ev.stopPropagation(); HL.periodRemove(HL.state.selected, per.getAttribute('data-per')); return; }
       if (ev.target.closest('[data-open-suppspec]')) { HL.openSuppPage(); return; }
       if (ev.target.closest('[data-open-supp]')) { HL.openSettings('supp'); return; }
       if (ev.target.closest('[data-supp-all]')) { HL.toggleSuppAll(HL.state.selected); return; }
       const item = ev.target.closest('[data-supp]');
-      if (item) HL.toggleSuppItem(HL.state.selected, item.getAttribute('data-supp'));
-    });
-
-    $('#timeline').addEventListener('click', ev => {
+      if (item) { HL.toggleSuppItem(HL.state.selected, item.getAttribute('data-supp')); return; }
       const del = ev.target.closest('[data-del]');
       if (del) { ev.stopPropagation(); HL.removeEntry(del.getAttribute('data-del')); return; }
       const row = ev.target.closest('[data-id]');
       if (row) HL.openEntry({ id: row.getAttribute('data-id') });
     });
-    $('#timeline').addEventListener('keydown', ev => {
+    $('#dayRows').addEventListener('keydown', ev => {
       if (ev.key !== 'Enter' && ev.key !== ' ') return;
-      const chip = ev.target.closest('.chip[data-id]');
+      const chip = ev.target.closest('.ochip[data-id]');
       if (!chip) return;
       ev.preventDefault();
       HL.openEntry({ id: chip.getAttribute('data-id') });
