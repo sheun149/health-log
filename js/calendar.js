@@ -354,8 +354,10 @@
         '<b>취침 ' + esc(HL.fmtTime(e.sleepStart)) + '</b></span>';
     }
     if (e.sleepEnd) {
+      /* v21 — 수면 질이 보통이 아닐 때(좋음·설침)만 칩에 작게 덧붙인다 */
+      const q = e.quality && e.quality !== '보통' ? '<i>' + esc(e.quality) + '</i>' : '';
       out.push('<span class="ochip" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
-        '<b>기상 ' + esc(HL.fmtTime(e.sleepEnd)) + '</b>' + dur + delBtn('기상 ' + HL.fmtTime(e.sleepEnd)) + '</span>');
+        '<b>기상 ' + esc(HL.fmtTime(e.sleepEnd)) + '</b>' + dur + q + delBtn('기상 ' + HL.fmtTime(e.sleepEnd)) + '</span>');
     } else if (e.sleepStart) {
       out.push('<span class="ochip" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
         '<b>취침 ' + esc(HL.fmtTime(e.sleepStart)) + '</b>' + delBtn('취침 ' + HL.fmtTime(e.sleepStart)) + '</span>');
