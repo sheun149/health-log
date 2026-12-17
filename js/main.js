@@ -18,7 +18,7 @@
     { t: '오후 3시 디카페인, 눈 가려움', l: '디카페인 + 눈 가려움' },
     { t: '산전필테 40분', l: '산전필테 40분' },
     { t: '소청룡탕 복용', l: '소청룡탕 복용' },
-    { t: '오늘 생리 시작', l: '생리 시작' }
+    { t: '생리 시작', l: '생리 시작' }
   ];
 
   HL.setView = function (v) {
@@ -200,6 +200,17 @@
       if (!t) { input.focus(); return; }
       HL.submitLine(t);
       input.value = '';
+    });
+
+    /* v20 — 날짜 배지를 누르면 오늘로 돌아간다 */
+    const dayBadge = $('#lineDay');
+    if (dayBadge) dayBadge.addEventListener('click', () => {
+      const today = HL.today();
+      if ((HL.state.selected || today) === today) return;
+      HL.state.month = today.slice(0, 7);
+      HL.state.selected = today;
+      HL.renderAll();
+      HL.toast('오늘 날짜로 돌아왔어요');
     });
 
     $('#doctorBtn').addEventListener('click', HL.openDoctor);

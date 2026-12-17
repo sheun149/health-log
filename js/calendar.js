@@ -253,9 +253,28 @@
     ).join('') + '<span class="lg-period"><i></i>생리</span>';
   };
 
+  /* v20 — 한 줄 입력창이 지금 어느 날짜로 들어가는지 보여 준다 (오늘이면 숨김) */
+  HL.renderComposerDay = function () {
+    const el = $('#lineDay'), inp = $('#lineInput');
+    if (!el) return;
+    const k = HL.state.selected || HL.today();
+    const today = HL.today();
+    const other = k !== today;
+    el.hidden = !other;
+    el.textContent = other ? HL.md(k) + ' 기록' : '';
+    el.setAttribute('aria-label', other
+      ? HL.md(k) + ' 날짜로 기록 중 · 누르면 오늘로 돌아가요'
+      : '오늘 날짜로 기록 중');
+    el.title = el.getAttribute('aria-label');
+    if (inp) inp.placeholder = other
+      ? HL.md(k) + '로 기록: "콧물"'
+      : '한 줄로: "아침 혈압 118에 76"';
+  };
+
   /* ---------- 하루 카드 ---------- */
   HL.renderDay = function () {
     const k = HL.state.selected;
+    HL.renderComposerDay();
     const all = HL.byDate(k);
     const flt = HL.calFilter();
     const list = flt.length ? all.filter(passFilter) : all;

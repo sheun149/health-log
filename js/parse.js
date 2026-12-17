@@ -108,14 +108,70 @@
   const PREV_DAY_W = /(어젯밤|어젠밤|어제\s*밤|어제|간밤|지난\s*밤|지난밤|어저께)/;
   const NIGHT_W = /(어젯밤|어젠밤|어제\s*밤|간밤|지난\s*밤|지난밤)/;
 
+  /* ---------------- 날짜말 (v20) ----------------
+     달력에서 12/16을 골라 둔 상태에서 한 줄로 기록하면 그 날짜로 들어간다.
+     문장에 날짜를 직접 쓰면 그쪽이 이긴다 — '오늘'은 실제 오늘, '어제'는 고른 날짜의 전날,
+     '그제'는 이틀 전, '내일'은 다음 날, '12/16'·'12월 16일'은 그 날짜. */
+  const TODAY_W = /(오늘|금일)/;
+  const GGEU_W = /(그저께|그끄저께|그끄제|그제)/;
+  const NEXT_DAY_W = /(내일|모레|명일)/;
+
+  /* '12월 16일' · '12/16' — 혈압 118/76처럼 수치에 붙은 슬래시는 날짜로 보지 않는다 */
+  function explicitDate(text, base) {
+    let mo = 0, dy = 0;
+    const m = text.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+    if (m) { mo = +m[1]; dy = +m[2]; }
+    if (!mo) {
+      const re = /(^|[^\d/])(\d{1,2})\s*\/\s*(\d{1,2})(?![\d/])/g;
+      let s;
+      while ((s = re.exec(text))) {
+        const at = s.index + s[1].length;
+        const before = text.slice(Math.max(0, at - 8), at);
+        if (/혈압|맥박|심박|체중|몸무게|인바디|체지방|골격근|내장지방/.test(before)) continue;
+        mo = +s[2]; dy = +s[3];
+        break;
+      }
+    }
+    if (!mo || mo > 12 || dy < 1 || dy > 31) return null;
+    const y = +String(base).slice(0, 4);
+    const mk = yy => yy + '-' + HL.pad(mo) + '-' + HL.pad(dy);
+    let k = mk(y);
+    if (HL.toDate(k).getDate() !== dy) return null;          /* 2/30 같은 날짜 거르기 */
+    /* 연말·연초를 넘는 날짜말은 가까운 쪽 해로 */
+    if (HL.diffDays(k, base) > 200) k = mk(y + 1);
+    else if (HL.diffDays(base, k) > 200) k = mk(y - 1);
+    return k;
+  }
+
+  /* 문장에 날짜말이 있으면 그 날짜, 없으면 null (고른 날짜를 그대로 쓴다) */
+  function dayFromText(text, base) {
+    const ex = explicitDate(text, base);
+    if (ex) return ex;
+    if (GGEU_W.test(text)) return HL.addDays(base, -2);
+    if (PREV_DAY_W.test(text)) return HL.addDays(base, -1);
+    if (NEXT_DAY_W.test(text)) return HL.addDays(base, 1);
+    if (TODAY_W.test(text)) return realToday(text, base) ? HL.today() : base;
+    return null;
+  }
+
+  /* '오늘'을 실제 오늘로 볼지 — 문장에 다른 날짜말(어젯밤·그제·내일·12/16)이 같이 있으면
+     고른 날짜를 기준으로 한 이야기로 보고 '오늘'을 고른 날짜로 읽는다.
+     (12/16을 고른 채 "어젯밤 11시에 자서 오늘 7시에 일어났어" → 12/15 23:00 → 12/16 07:00) */
+  function realToday(text, base) {
+    return !(PREV_DAY_W.test(text) || GGEU_W.test(text) || NEXT_DAY_W.test(text) || explicitDate(text, base));
+  }
+  HL.dayFromText = dayFromText;
+  HL.realTodayWord = realToday;
+
   /* "11시 반에 자서 6시 반에 일어났어" · "밤 12시 취침 7시 기상" · "23:30~06:30 수면"
      v16 — "아침 기상 7시"처럼 기상·취침 중 하나만 말한 단독 시각도 잡는다.
      partial: start만 있으면 { start, end: null }, end만 있으면 { start: null, end }
      v17 — 잠든 날짜(startDate) · 일어난 날짜(endDate)까지 잡는다. */
-  function sleepWindow(text, day) {
+  function sleepWindow(text, day, dayDefault, todayReal) {
     if (!SLEEP_HINT.test(text)) return null;
     if (/낮잠/.test(text)) return null;   /* 낮잠은 '졸림' 기록으로 */
     const base = day || HL.today();
+    const dflt = dayDefault || base;     /* 날짜말이 시각에 안 붙어 있으면 이 날짜(v20) */
     const toks = timeTokens(text);
     if (!toks.length) return null;
     let s = null, e = null;
@@ -182,7 +238,10 @@
       const near = text.slice(Math.max(0, t.start - 9), Math.min(text.length, t.end + 3));
       if (NIGHT_W.test(near) && hour < 5) return base;
       if (PREV_DAY_W.test(near)) return HL.addDays(base, -1);
-      return base;
+      if (GGEU_W.test(near)) return HL.addDays(base, -2);
+      if (NEXT_DAY_W.test(near)) return HL.addDays(base, 1);
+      if (TODAY_W.test(near)) return todayReal ? HL.today() : base;
+      return dflt;
     }
 
     /* 시각 → 0~23시 역할별 보정 */
@@ -299,8 +358,12 @@
 
   HL.parseLine = function (text, date) {
     const raw = String(text || '').trim();
-    const day = date || HL.today();
-    const res = { items: [], period: null, supp: [], suppAll: false, text: raw, matched: false };
+    const base = date || HL.today();             /* 기준일 = 달력에서 고른 날짜 */
+    const dayWord = dayFromText(raw, base);      /* 문장에 쓴 날짜말이 있으면 그쪽 (v20) */
+    const day = dayWord || base;
+    const exDate = explicitDate(raw, base);      /* '12/16'·'12월 16일'이면 시각 말이 없어도 그 날짜 */
+    const todayReal = realToday(raw, base);
+    const res = { items: [], period: null, supp: [], suppAll: false, text: raw, day: day, matched: false };
     if (!raw) return res;
 
     let rest = raw;
@@ -352,7 +415,7 @@
 
     /* --- 수면: 잠든·일어난 시각 → 총 수면 시간 자동 계산 (v15) ---
         v16 — 기상·취침 중 하나만 말한 단독 시각도 기록 (partial) */
-    const sw = sleepWindow(rest, day);
+    const sw = sleepWindow(rest, base, exDate || base, todayReal);
     const sl = sleepIn(rest);
     if (sw && sw.partial) {
       const meta = wakeMeta(rest);

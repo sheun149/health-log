@@ -397,17 +397,20 @@
   }
 
   HL.submitLine = function (text) {
-    const parsed = HL.parseLine(text);
+    /* v20 — 달력에서 골라 둔 날짜(HL.state.selected)로 들어간다. 고른 날짜가 없으면 오늘.
+       문장에 '오늘'·'어제'·'12/16' 같은 날짜말을 쓰면 파서가 그 날짜로 바꿔 준다(parsed.day). */
+    const targetDate = HL.state.selected || HL.today();
+    const parsed = HL.parseLine(text, targetDate);
     if (!parsed.matched) {
       HL.toast('어떤 기록인지 못 알아들었어요 · "아침 혈압 118/76" "유독 피곤함" "오후 3시 디카페인"처럼 써 보세요');
       return;
     }
     const before = snapshot();
-    const today = HL.today();
+    const day = parsed.day || targetDate;
     const added = [];
     parsed.items.forEach(it => {
       const e = {
-        id: HL.uid('e'), date: today, time: it.time || HL.nowTime(), cat: it.cat,
+        id: HL.uid('e'), date: it.date || day, time: it.time || HL.nowTime(), cat: it.cat,
         name: it.name || '', tags: (it.tags || []).slice(), detail: it.detail || '',
         intensity: it.intensity || '', src: 'line', memo: ''
       };
@@ -435,12 +438,12 @@
         let cand = null;
         if (st && en) {
           cand = near(oneSide.filter(x => (x.sleepStart === st || x.sleepEnd === en) &&
-            (x.date === ed0 || x.date === today || x.date === sd0)));
+            (x.date === ed0 || x.date === day || x.date === sd0)));
         } else if (st) {           /* 취침만 — 기상만 있는 기록과 */
           cand = near(oneSide.filter(x => !x.sleepStart && x.sleepEnd &&
-            (x.date === sd0 || x.date === today || x.date === ed0)));
-        } else if (en) {           /* 기상만 — 오늘 잠든 기록 → 전날 잠든 기록 순 */
-          const wk = ed0 || today;
+            (x.date === sd0 || x.date === day || x.date === ed0)));
+        } else if (en) {           /* 기상만 — 그 날 잠든 기록 → 전날 잠든 기록 순 */
+          const wk = ed0 || day;
           cand = near(oneSide.filter(x => x.sleepStart && !x.sleepEnd && x.date === wk)) ||
                  near(oneSide.filter(x => x.sleepStart && !x.sleepEnd && x.date === HL.addDays(wk, -1)));
         }
@@ -456,7 +459,7 @@
           skip = true;
           added.push(cand);
         } else if (st && en) {
-          const sd = sd0 || ed0 || today, ed = ed0 || sd;
+          const sd = sd0 || ed0 || day, ed = ed0 || sd;
           const span = HL.sleepSpan(sd, st, ed, en);
           e.date = ed;
           e.sleepStartDate = sd; e.sleepEndDate = ed;
@@ -465,10 +468,10 @@
           e.detail = e.hours != null ? HL.fmtHours(e.hours) : (it.detail || '');
           e.time = en;
         } else if (st) {
-          e.date = sd0 || today; e.sleepStartDate = e.date;
+          e.date = sd0 || day; e.sleepStartDate = e.date;
           e.sleepStart = st; e.hours = null; e.detail = '취침 ' + st; e.time = st;
         } else if (en) {
-          e.date = ed0 || today; e.sleepEndDate = e.date;
+          e.date = ed0 || day; e.sleepEndDate = e.date;
           e.sleepEnd = en; e.hours = null; e.detail = '기상 ' + en; e.time = en;
         } else {
           e.hours = it.hours != null ? it.hours : null;
@@ -480,26 +483,26 @@
 
     let suppMsg = '';
     if (parsed.suppAll || parsed.supp.length) {
-      const items = HL.suppItemsFor(today);
-      const done = HL.suppDone(today);
+      const items = HL.suppItemsFor(day);
+      const done = HL.suppDone(day);
       const targets = parsed.suppAll ? items : parsed.supp;
       targets.forEach(n => { if (done.indexOf(n) === -1) done.push(n); });
-      HL.state.suppLog[today] = done;
+      HL.state.suppLog[day] = done;
       suppMsg = parsed.suppAll ? '영양제 ' + items.length + '종 체크' : '영양제 ' + targets.join('·') + ' 체크';
     }
 
     let perMsg = '';
     if (parsed.period === 'start') {
-      const has = HL.periods().some(p => p.start === today);
-      if (!has) { HL.state.cycle.periods = HL.periods().concat([{ start: today, end: null }]); perMsg = '생리 시작일 기록'; }
+      const has = HL.periods().some(p => p.start === day);
+      if (!has) { HL.state.cycle.periods = HL.periods().concat([{ start: day, end: null }]); perMsg = '생리 시작일 기록'; }
     } else if (parsed.period === 'end') {
       const ps = HL.periods();
-      const last = ps.filter(p => p.start <= today).slice(-1)[0];
-      if (last) { last.end = today; perMsg = '생리 종료 기록'; }
+      const last = ps.filter(p => p.start <= day).slice(-1)[0];
+      if (last) { last.end = day; perMsg = '생리 종료 기록'; }
     }
 
-    /* 기록이 전날(어젯밤 취침)에 들어갔으면 그 날짜를 보여 준다 */
-    const focus = added.length ? added[added.length - 1].date || today : today;
+    /* 기록이 다른 날짜(예: 고른 날짜의 전날 취침)로 들어갔으면 그 날짜를 보여 준다 */
+    const focus = added.length ? added[added.length - 1].date || day : day;
     HL.state.month = focus.slice(0, 7);
     HL.state.selected = focus;
     HL.state.newIds = added.map(e => e.id);
@@ -507,6 +510,8 @@
     HL.renderAll();
 
     const parts = [];
+    /* 오늘 밖의 날짜로 들어갔으면 그 날짜를 맨 앞에 같이 보여 준다 */
+    if (focus !== HL.today()) parts.push(HL.md(focus) + ' 기록');
     added.forEach(e => parts.push(HL.CAT[e.cat].short + ' ' + (e.cat === 'bp' ? e.sys + '/' + e.dia
       : e.cat === 'weight' ? (e.weight != null ? e.weight + 'kg' : '인바디')
       : e.cat === 'sleep' ? (e.hours != null

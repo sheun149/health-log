@@ -570,6 +570,18 @@ a { color: inherit; }
 .mic.unsupported { color: var(--ink-4); }
 .bar input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-size: 16px; padding: 7px 2px; color: var(--ink); letter-spacing: -.02em; }
 .bar input::placeholder { color: var(--ink-4); font-size: 12px; letter-spacing: -.02em; }
+/* v20 — 오늘이 아닌 날짜를 골라 두었을 때, 지금 어느 날짜로 들어가는지 보여 주는 배지 */
+.lineDay {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 3px;
+  height: 28px; padding: 0 9px; margin-left: 1px; border-radius: 999px;
+  background: var(--t-bp); color: var(--d-bp);
+  font-size: 11px; font-weight: 800; letter-spacing: -.03em; white-space: nowrap;
+  transition: transform .12s, background .18s;
+}
+.lineDay::before {
+  content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--c-bp);
+}
+.lineDay:active { transform: scale(.94); background: #F8D3D0; }
 .plus { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-3); background: var(--paper-2); transition: transform .12s, background .2s; }
 .plus svg { width: 15px; height: 15px; }
 .plus:active { transform: scale(.92); background: var(--paper-2); color: var(--ink); }
