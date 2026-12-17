@@ -121,34 +121,57 @@
   function sleepCalc() {
     const box = $('#sleepCalc');
     if (!box) return;
-    if (!draft || draft.cat !== 'sleep') { box.hidden = true; box.textContent = ''; return; }
+    if (!draft || draft.cat !== 'sleep') { box.hidden = true; box.innerHTML = ''; return; }
     const st = $('#fSleepStart').value, et = $('#fSleepEnd').value;
     const sdEl = $('#fSleepStartDate'), edEl = $('#fSleepEndDate');
-    if (!st || !et) { box.hidden = true; box.textContent = ''; return; }
     const fallback = $('#fDate').value || draft.date || HL.today();
+    /* v19 — 취침만 / 기상만 넣어도 저장된다는 것을 보여 준다 */
+    if (!st && !et) {
+      box.hidden = false; box.className = 'sleep-calc sc-hint';
+      box.innerHTML = '<b>취침 · 기상 중 하나만 넣어도 저장돼요</b>' +
+        '<span>밤에 취침 시간만 적고, 아침에 기상 시간을 넣으면 수면 시간이 자동으로 계산돼요</span>';
+      return;
+    }
+    const dateOf = (v, d) => HL.md(v || d);
+    if (st && !et) {
+      box.hidden = false; box.className = 'sleep-calc sc-hint';
+      box.innerHTML = '<b>취침 ' + esc(dateOf(sdEl.value, fallback)) + ' ' + esc(HL.fmtTime(st)) + '</b>' +
+        '<span>취침 기록으로 저장해요 · 일어난 뒤 기상 시간을 넣으면 수면 시간이 계산돼요</span>';
+      return;
+    }
+    if (!st && et) {
+      box.hidden = false; box.className = 'sleep-calc sc-hint';
+      box.innerHTML = '<b>기상 ' + esc(dateOf(edEl.value, fallback)) + ' ' + esc(HL.fmtTime(et)) + '</b>' +
+        '<span>기상 기록으로 저장해요 · 취침 시간을 넣으면 수면 시간이 계산돼요</span>';
+      return;
+    }
     let ed = edEl.value || fallback;
     let sd = sdEl.value || ed;
-    let flipped = false;
     if (sd === ed && HL.timeToMin(st) >= HL.timeToMin(et)) {
       if (draft.startManual) {
-        box.hidden = false;
-        box.textContent = '잠든 때가 일어난 때보다 늦어요 · 날짜를 확인해 주세요';
+        box.hidden = false; box.className = 'sleep-calc sc-warn';
+        box.innerHTML = '<b>잠든 때가 일어난 때보다 늦어요</b><span>날짜를 확인해 주세요</span>';
         return;
       }
-      sd = HL.addDays(ed, -1); sdEl.value = sd; flipped = true; draft.autoFlipped = true;
+      sd = HL.addDays(ed, -1); sdEl.value = sd; draft.autoFlipped = true;
     }
     const span = HL.sleepSpan(sd, st, ed, et);
     if (!span) {
-      box.hidden = false;
-      box.textContent = '자는 때와 깬 때를 확인해 주세요 (20시간을 넘으면 저장되지 않아요)';
+      box.hidden = false; box.className = 'sleep-calc sc-warn';
+      box.innerHTML = '<b>자는 때와 깬 때를 확인해 주세요</b><span>20시간을 넘으면 저장되지 않아요</span>';
       return;
     }
     $('#fHours').value = Math.floor(span.mins / 60);
     $('#fMins').value = span.mins % 60;
-    box.hidden = false;
-    box.textContent = (sd !== ed ? HL.md(sd) + ' ' + st + ' → ' + HL.md(ed) + ' ' + et : st + ' → ' + et) +
-      ' · ' + (span.cross ? '자정을 넘겨 ' : '') + HL.fmtHours(span.hours) +
-      (draft.autoFlipped ? ' (잠든 날짜를 전날로 맞췄어요)' : '');
+    box.hidden = false; box.className = 'sleep-calc sc-full';
+    box.innerHTML =
+      '<div class="sc-row">' +
+      '<span class="sc-k">취침</span><b>' + esc(HL.md(sd) + ' ' + HL.fmtTime(st)) + '</b>' +
+      '<span class="sc-ar">→</span>' +
+      '<span class="sc-k">기상</span><b>' + esc(HL.md(ed) + ' ' + HL.fmtTime(et)) + '</b>' +
+      '</div>' +
+      '<div class="sc-sum"><b>수면 ' + esc(HL.fmtHours(span.hours)) + '</b>' +
+      '<span>' + esc(span.cross ? '자정을 넘겨 잔 시간' : '잔 시간') + (draft.autoFlipped ? ' · 잠든 날짜를 전날로 맞췄어요' : '') + '</span></div>';
   }
 
   HL.openEntry = function (opt) {

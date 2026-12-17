@@ -594,10 +594,13 @@
       if (e.memo) bits.push(e.memo);
       const short = h != null && h < HL.SLEEP_SHORT_H;
       const range = HL.sleepRange(e) ||
-        (e.sleepStart && !e.sleepEnd ? '취침 ' + e.sleepStart : e.sleepEnd && !e.sleepStart ? '기상 ' + e.sleepEnd : '');
+        (e.sleepStart && !e.sleepEnd ? '취침 ' + HL.fmtTime(e.sleepStart) : e.sleepEnd && !e.sleepStart ? '기상 ' + HL.fmtTime(e.sleepEnd) : '');
+      /* v19 — 기상 시간 옆에 수면 시간을 함께 */
+      const nm = h == null ? (e.sleepStart && !e.sleepEnd ? '취침 ' + HL.fmtTime(e.sleepStart) : '수면')
+        : (e.sleepEnd ? '기상 ' + HL.fmtTime(e.sleepEnd) + ' · ' + HL.fmtHours(h) : HL.fmtHours(h));
       return '<div class="dlrow srow" data-entry-id="' + e.id + '">' +
         '<div class="dl-when"><b>' + HL.md(e.date) + '</b><span>' + esc(range || e.time || '') + '</span></div>' +
-        '<div class="dl-what"><div class="nm">' + esc(h != null ? HL.fmtHours(h) : '수면') + '</div>' +
+        '<div class="dl-what"><div class="nm">' + esc(nm) + '</div>' +
         '<div class="mt">' + (bits.length ? bits.map(esc).join(' · ') : '수면 기록') + '</div></div>' +
         '<div class="dl-val"' + (short ? ' style="color:#B08A3E"' : '') + '>' + (h != null ? HL.fmtHoursShort(h) : '·') + '</div></div>';
     }).join('');

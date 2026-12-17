@@ -212,13 +212,16 @@
     });
   }
 
-  /* ---------------- iOS 키보드가 올라올 때 시트가 위로 밀리지 않게 ---------------- */
+  /* ---------------- iOS 키보드가 올라올 때 시트·입력창이 가려지지 않게 ----------------
+     v19 — 키보드가 올라온 높이(--kb)만큼 하단 고정 입력창(.composer)과 시트(.sheet)를
+     키보드 바로 위로 올린다. iOS Safari는 layout viewport 높이(window.innerHeight)를 줄이지 않고
+     visualViewport만 줄이므로 둘의 차이 + 화면이 밀린 만큼(offsetTop)을 키보드 높이로 본다. */
   function setupKeyboard() {
     const vv = window.visualViewport;
     const root = document.documentElement;
     const reveal = t => {
       try {
-        if (!t || !t.closest || !t.closest('.sheet, .page')) return;
+        if (!t || !t.closest) return;
         const sc = t.closest('.doc-body, .pagebody');
         if (!sc || !sc.clientHeight) return;
         const r = t.getBoundingClientRect(), sr = sc.getBoundingClientRect();
@@ -228,30 +231,54 @@
       } catch (e) { }
     };
     const unpin = () => {
-      if (window.scrollY || root.scrollTop || (vv && vv.offsetTop > 0)) {
+      /* 입력칸이 보이게 하려고 iOS가 페이지를 밀면 레이아웃이 위로 어긋남 → 되돌림 */
+      if (window.scrollY || root.scrollTop || document.body.scrollTop || (vv && vv.offsetTop > 0)) {
         window.scrollTo(0, 0); root.scrollTop = 0; document.body.scrollTop = 0;
       }
     };
+    const apply = () => {
+      /* 키보드가 가린 높이 — Android처럼 innerHeight가 이미 줄면 0에 가깝게 나온다(그대로 두면 됨) */
+      const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      const up = kb > 80;
+      if (up) {
+        root.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+        root.style.setProperty('--kb', kb + 'px');
+        root.classList.add('kb-on');
+      } else {
+        root.style.removeProperty('--vvh');
+        root.style.removeProperty('--kb');
+        root.classList.remove('kb-on');
+        return;
+      }
+      const act = document.activeElement;
+      if (act && act.closest && act.closest('.sheet')) { unpin(); reveal(act); }
+      else reveal(act);
+    };
     if (vv) {
-      const apply = () => {
-        const kb = window.innerHeight - Math.round(vv.height);
-        const up = kb > 120;
-        if (up) root.style.setProperty('--vvh', Math.round(vv.height) + 'px');
-        else root.style.removeProperty('--vvh');
-        if (up) { unpin(); reveal(document.activeElement); }
-      };
       vv.addEventListener('resize', apply);
       vv.addEventListener('scroll', apply);
       apply();
     }
     document.addEventListener('focusin', ev => {
       const t = ev.target;
-      if (!t || !t.closest || !t.closest('.sheet, .page')) return;
+      if (!t || !t.closest) return;
+      /* 키보드 애니메이션(약 250~300ms)이 끝난 뒤 높이가 확정되므로 여러 번 맞춰 본다 */
       [90, 280, 560].forEach(ms => setTimeout(() => {
         if (document.activeElement !== t) return;
-        unpin(); reveal(t);
+        if (vv) apply();
+        else reveal(t);
       }, ms));
     }, true);
+    document.addEventListener('focusout', () => setTimeout(() => {
+      if (!vv) return;
+      /* 키보드가 정말 내려갔을 때만 초기화 (입력칸 사이 이동에서는 그대로 둔다) */
+      const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      if (kb <= 80) {
+        root.style.removeProperty('--kb');
+        root.style.removeProperty('--vvh');
+        root.classList.remove('kb-on');
+      }
+    }, 150), true);
   }
 
   /* ---------------- 시작 ---------------- */

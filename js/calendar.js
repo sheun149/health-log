@@ -50,8 +50,15 @@
   function bandOf(e) {
     if (e.cat === 'bp') return { cat: 'bp', text: (e.sys || '') + '/' + (e.dia || ''), num: true };
     if (e.cat === 'weight') return { cat: 'weight', text: HL.weightBand(e), num: true };
-    if (e.cat === 'sleep') return { cat: 'sleep', text: HL.sleepBand(e), num: HL.sleepHours(e) != null };
+    if (e.cat === 'sleep') {
+      const p = HL.sleepBandParts(e);
+      return { cat: 'sleep', text: p.text, sub: p.sub, num: true };
+    }
     return { cat: e.cat, text: e.name || HL.entryLabel(e) };
+  }
+  /* v19 — 잠든 날짜에만 보여 주는 취침 띠 (기록 자체는 기상일에 하나) */
+  function sleepStartBand(e) {
+    return { cat: 'sleep', text: '취침 ' + HL.fmtTime(e.sleepStart), num: true, night: true };
   }
 
   /* 펼친 보기: 그날 기록을 하나씩 전부 (필터가 켜져 있으면 그 카테고리만) */
@@ -60,6 +67,11 @@
     const out = list.map(e => ({
       ord: HL.BAND_ORDER.indexOf(e.cat), t: e.time || '', b: bandOf(e)
     }));
+    if (passFilter({ cat: 'sleep' })) {
+      HL.sleepStartsOn(date).forEach(e => out.push({
+        ord: HL.BAND_ORDER.indexOf('sleep') - 0.25, t: e.sleepStart || '', b: sleepStartBand(e)
+      }));
+    }
     const sc = HL.suppCount(date);
     if (sc.total && sc.done > 0 && passFilter({ cat: 'med' })) {
       out.push({ ord: HL.BAND_ORDER.indexOf('med') - 0.5, t: '', b: { cat: 'med', text: '영양제 ' + sc.done + '/' + sc.total, num: true } });
@@ -71,12 +83,20 @@
   HL.dayBands = function (date) {
     const list = shownEntries(date);
     const out = [];
+    /* v19 — 수면을 맨 위에: 기상일에는 「기상 07:00」+「7h30m」, 잠든 날에는 「취침 23:30」
+       같은 날 아침 기상 기록과 저녁 취침 기록이 함께 있으면 둘 다 보여 준다 */
+    if (passFilter({ cat: 'sleep' })) {
+      const sb = [];
+      list.filter(e => e.cat === 'sleep')
+        .sort((a, b) => (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0)
+        .forEach(e => sb.push(Object.assign({ cat: 'sleep' }, HL.sleepBandParts(e))));
+      HL.sleepStartsOn(date).forEach(e => sb.push(sleepStartBand(e)));
+      out.push.apply(out, sb.slice(0, 2));   /* 하루 수면 띠는 기상·취침 2줄까지 */
+    }
     const bp = list.filter(e => e.cat === 'bp').slice(-1)[0];
     if (bp) out.push({ cat: 'bp', text: bp.sys + '/' + bp.dia, num: true });
     const wt = list.filter(e => e.cat === 'weight').slice(-1)[0];
     if (wt) out.push({ cat: 'weight', text: HL.weightBand(wt), num: true });
-    const slp = list.filter(e => e.cat === 'sleep').slice(-1)[0];
-    if (slp) out.push({ cat: 'sleep', text: HL.sleepBand(slp), num: HL.sleepHours(slp) != null });
     const sym = list.filter(e => e.cat === 'symptom' && e.name !== '수면');
     if (sym.length) out.push({ cat: 'symptom', text: sym[0].name });
     const sc = HL.suppCount(date);
@@ -184,7 +204,9 @@
         '<span class="dnum">' + d.getDate() + '</span>' +
         (shown.length ? '<span class="bands">' + shown.map(b => {
           const c = HL.CAT[b.cat];
-          return '<span class="b' + (b.num ? ' num' : '') + '" style="--t:' + c.tint + ';--d:' + c.deep + '">' + esc(b.text) + '</span>';
+          return '<span class="b' + (b.num ? ' num' : '') + (b.sub ? ' two' : '') + (b.night ? ' night' : '') +
+            '" style="--t:' + c.tint + ';--d:' + c.deep + '">' +
+            (b.sub ? '<b>' + esc(b.text) + '</b><i>' + esc(b.sub) + '</i>' : esc(b.text)) + '</span>';
         }).join('') + '</span>' : '') +
         (extra > 0 ? '<span class="more">+' + extra + '</span>' : '') +
         '</button>';
@@ -237,14 +259,17 @@
     const all = HL.byDate(k);
     const flt = HL.calFilter();
     const list = flt.length ? all.filter(passFilter) : all;
+    /* v19 — 전날 밤에 잠들고 이 날 아침에 깬 기록은, 잠든 날에도 `취침 23:30`으로 보여 준다 */
+    const starts = passFilter({ cat: 'sleep' }) ? HL.sleepStartsOn(k) : [];
+    const shown = list.concat(starts.map(e => Object.assign({}, e, { __sleepStartOn: k, time: e.sleepStart || '' })));
     const today = HL.today();
     $('#dayDate').innerHTML = HL.fmtLong(k) + (k === today ? '<span class="today-chip">오늘</span>' : '');
     $('#daySub').textContent = flt.length
       ? flt.map(c => HL.CAT[c].short).join(' · ') + '만 골라서 보는 중'
-      : (list.length
+      : (shown.length
         ? (k === today ? '오늘 남긴 기록' : '이 날 남긴 기록')
         : (k === today ? '아직 기록이 없어요' : '이 날은 기록이 없어요'));
-    $('#dayCount').textContent = list.length + '건';
+    $('#dayCount').textContent = shown.length + '건';
 
     /* 카테고리는 아래 묶음 머리줄에서 보여 주므로 위 칩 줄은 비워 둔다 */
     $('#dayCats').innerHTML = '';
@@ -291,13 +316,13 @@
     }
 
     /* 타임라인 */
-    if (!list.length) {
+    if (!shown.length) {
       $('#timeline').innerHTML = flt.length && all.length
         ? '<div class="empty"><p>고른 카테고리 기록은 없어요</p><small>이 날은 다른 기록 ' + all.length + '건이 있어요 · 달력 아래 <b>필터 끄기</b>로 모두 볼 수 있어요</small></div>'
         : '<div class="empty"><p>이 날은 기록이 없어요</p><small>아래 한 줄 입력으로 바로 남길 수 있어요</small></div>';
       return;
     }
-    $('#timeline').innerHTML = groupsHtml(list);
+    $('#timeline').innerHTML = groupsHtml(shown);
   };
 
   /* ---------- 타임라인: 카테고리 묶음 + 컬러 칩 (전 카테고리 같은 형식) ---------- */
@@ -334,7 +359,25 @@
       else if (e.muscle != null) bits.push('골격근 ' + e.muscle + 'kg');
       if (e.memo) bits.push(e.memo);
     } else if (e.cat === 'sleep') {
-      main = HL.sleepLabel(e);
+      /* v19 — 기상일에는 `기상 07:00` 옆에 수면 시간, 잠든 날에는 `취침 23:30` */
+      const h = HL.sleepHours(e);
+      if (e.__sleepStartOn) {
+        main = '취침 ' + HL.fmtTime(e.sleepStart);
+        const ed = HL.sleepEndDateOf(e), et = HL.fmtTime(e.sleepEnd);
+        if (et) bits.push('기상 ' + (ed && ed !== e.__sleepStartOn ? HL.md(ed) + ' ' : '') + et);
+        if (h != null) bits.push(HL.fmtHours(h));
+      } else if (e.sleepEnd) {
+        main = '기상 ' + HL.fmtTime(e.sleepEnd);
+        if (h != null) bits.push(HL.fmtHours(h));
+        const sd = HL.sleepStartDateOf(e), ed = HL.sleepEndDateOf(e);
+        if (e.sleepStart && sd && ed && sd !== ed) bits.push('취침 ' + HL.md(sd) + ' ' + HL.fmtTime(e.sleepStart));
+      } else if (e.sleepStart) {
+        main = '취침 ' + HL.fmtTime(e.sleepStart);
+      } else if (h != null) {
+        main = HL.fmtHours(h);
+      } else {
+        main = '수면';
+      }
       const q = [e.quality, e.wakes != null ? '깬 ' + e.wakes + '번' : ''].filter(Boolean).join(' ');
       if (q) bits.push(q);
       if (e.memo) bits.push(e.memo);
@@ -352,7 +395,7 @@
       if (e.detail) bits.push(e.detail);
       if (e.memo) bits.push(e.memo);
     }
-    return { main: main || HL.entryLabel(e), bits: bits, range: e.cat === 'sleep' && HL.sleepRange ? HL.sleepRange(e) : '' };
+    return { main: main || HL.entryLabel(e), bits: bits, wide: e.cat === 'sleep' && bits.length > 1 };
   }
 
   function chipHtml(e) {
@@ -362,13 +405,15 @@
     const src = e.src === 'workout-hub' ? '<em class="src">운동허브</em>' : '';
     const pin = e.photo ? '<span class="cpin" aria-label="사진 첨부됨"></span>' : '';
     let md = '';
-    if (p.range) md += '<span class="cd srange">' + esc(p.range) + '</span>';    p.bits.slice(0, 2).forEach((b, i) => {
-      md += ((i || p.range) ? '<span class="dot">·</span>' : '') + '<span class="cd">' + esc(shortText(b, 12)) + '</span>';
+    const lim = e.cat === 'sleep' ? 18 : 12;
+    p.bits.slice(0, 2).forEach((b, i) => {
+      md += (i ? '<span class="dot">·</span>' : '') + '<span class="cd">' + esc(shortText(b, lim)) + '</span>';
     });
-    return '<span class="chip' + (p.range && p.range.indexOf('/') !== -1 ? ' wide' : '') + nw + '" role="button" tabindex="0" data-id="' + e.id + '" title="' + esc(e.name || '') + '" style="--t:' + C.tint + ';--d:' + C.deep + '">' +
+    /* v19 — 잠든 날짜에 대신 보여 주는 취침 줄은 지우기 버튼 없이 (기록은 기상일 하나) */
+    const del = e.__sleepStartOn ? '' : '<button class="cx" type="button" data-del="' + e.id + '" aria-label="' + esc(p.main) + ' 삭제">' + X_SVG + '</button>';
+    return '<span class="chip' + (p.wide ? ' wide' : '') + nw + '" role="button" tabindex="0" data-id="' + e.id + '" title="' + esc(e.name || '') + '" style="--t:' + C.tint + ';--d:' + C.deep + '">' +
       '<span class="ct">' + esc(e.time || '') + '</span><b>' + esc(p.main) + '</b>' + pin +
-      (md ? '<span class="md">' + md + '</span>' : '') + src +
-      '<button class="cx" type="button" data-del="' + e.id + '" aria-label="' + esc(p.main) + ' 삭제">' + X_SVG + '</button></span>';
+      (md ? '<span class="md">' + md + '</span>' : '') + src + del + '</span>';
   }
 
   function groupsHtml(list) {

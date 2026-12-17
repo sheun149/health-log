@@ -284,20 +284,30 @@ window.HL = window.HL || {};
     if (h == null || !isFinite(h)) return '-';
     return (Math.round(h * 10) / 10) + 'h';
   };
-  /* v16 — 잠든·일어난 시각 중 하나만 있는 수면 기록도 NaN 없이 예쁘게 */
+  /* v16 — 잠든·일어난 시각 중 하나만 있는 수면 기록도 NaN 없이 예쁘게
+     v19 — 기상 시간이 있으면 늘 `기상 07:00 · 7시간 30분`처럼 기상 시간과 수면 시간을 함께 보여 준다 */
   HL.sleepLabel = function (e) {        /* 칩 · 목록 · 토스트용 */
     const h = HL.sleepHours(e);
+    if (e && e.sleepEnd) {
+      const t = '기상 ' + HL.fmtTime(e.sleepEnd);
+      return h != null ? t + ' · ' + HL.fmtHours(h) : t;
+    }
+    if (e && e.sleepStart) return '취침 ' + HL.fmtTime(e.sleepStart);
     if (h != null) return HL.fmtHours(h);
-    if (e && e.sleepStart && !e.sleepEnd) return '취침 ' + HL.fmtTime(e.sleepStart);
-    if (e && e.sleepEnd && !e.sleepStart) return '기상 ' + HL.fmtTime(e.sleepEnd);
     return '-';
   };
-  HL.sleepBand = function (e) {         /* 달력 띠용 (짧게) */
+  /* v19 — 달력 띠는 두 줄: 「기상 07:00」 + 「7h30m」 */
+  HL.sleepBandParts = function (e) {
     const h = HL.sleepHours(e);
-    if (h != null) return HL.fmtHoursShort(h);
-    if (e && e.sleepStart && !e.sleepEnd) return '취침 ' + HL.fmtTime(e.sleepStart);
-    if (e && e.sleepEnd && !e.sleepStart) return '기상 ' + HL.fmtTime(e.sleepEnd);
-    return '-';
+    if (e && e.sleepEnd) {
+      return { text: '기상 ' + HL.fmtTime(e.sleepEnd), sub: h != null ? HL.fmtHoursShort(h) : '' };
+    }
+    if (e && e.sleepStart) return { text: '취침 ' + HL.fmtTime(e.sleepStart), sub: '' };
+    return { text: h != null ? HL.fmtHoursShort(h) : '-', sub: '' };
+  };
+  HL.sleepBand = function (e) {         /* 달력 띠 한 줄 버전 */
+    const p = HL.sleepBandParts(e);
+    return p.sub ? p.text + ' · ' + p.sub : p.text;
   };
 
   /* ---------------- 잠든 · 일어난 시각 (v15) ---------------- */
@@ -370,6 +380,14 @@ window.HL = window.HL || {};
     const sd = HL.sleepStartDateOf(e), ed = HL.sleepEndDateOf(e);
     if (sd && ed && sd !== ed) return HL.md(sd) + ' ' + s + ' → ' + HL.md(ed) + ' ' + t;
     return s + ' → ' + t;
+  };
+  /* v19 — 날짜가 다른(전날 밤 → 다음 날 아침) 수면 기록은 잠든 날짜에도 `취침 23:30`으로 보여 준다.
+     기록은 하나뿐이라 통계·평균·하루 기록 수에는 두 번 들어가지 않는다. */
+  HL.sleepStartsOn = function (date) {
+    if (!date) return [];
+    return (HL.state.entries || []).filter(e =>
+      e.cat === 'sleep' && e.sleepStart &&
+      HL.sleepStartDateOf(e) === date && HL.sleepEndDateOf(e) !== date);
   };
   /* date 하루의 수면 기록 (없으면 전날 새벽 기록까지) */
   HL.sleepEntry = function (date) {
