@@ -95,8 +95,6 @@
     }
     const bp = list.filter(e => e.cat === 'bp').slice(-1)[0];
     if (bp) out.push({ cat: 'bp', text: bp.sys + '/' + bp.dia, num: true });
-    const wt = list.filter(e => e.cat === 'weight').slice(-1)[0];
-    if (wt) out.push({ cat: 'weight', text: HL.weightBand(wt), num: true });
     const sym = list.filter(e => e.cat === 'symptom' && e.name !== '수면');
     if (sym.length) out.push({ cat: 'symptom', text: sym[0].name });
     const sc = HL.suppCount(date);
@@ -113,6 +111,9 @@
     if (ex) out.push({ cat: 'exercise', text: ex.name });
     const memo = list.filter(e => e.cat === 'memo')[0];
     if (memo) out.push({ cat: 'memo', text: memo.name });
+    /* v27 — 체중 띠는 달력 칸 맨 아래로 */
+    const wt = list.filter(e => e.cat === 'weight').slice(-1)[0];
+    if (wt) out.push({ cat: 'weight', text: HL.weightBand(wt), num: true });
     return out;
   };
 

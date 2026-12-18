@@ -24,7 +24,7 @@ window.HL = window.HL || {};
   };
   HL.ORDER = ['bp', 'weight', 'sleep', 'symptom', 'med', 'hospital', 'food', 'caffeine', 'exercise', 'memo'];
   // 달력 띠 우선순위 (혈압·체중·수면을 먼저)
-  HL.BAND_ORDER = ['bp', 'weight', 'sleep', 'symptom', 'med', 'hospital', 'food', 'caffeine', 'exercise', 'memo'];
+  HL.BAND_ORDER = ['bp', 'sleep', 'symptom', 'med', 'hospital', 'food', 'caffeine', 'exercise', 'memo', 'weight'];   /* v27 — 달력 띠도 체중이 맨 아래 */
   HL.DOW = ['일', '월', '화', '수', '목', '금', '토'];
   HL.INTENSITY = ['약함', '보통', '심함'];
   HL.SLEEP_QUALITY = ['좋음', '보통', '설침'];
