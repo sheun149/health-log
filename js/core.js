@@ -601,9 +601,17 @@ window.HL = window.HL || {};
     return '-';
   };
   /* v19 — 달력 띠는 두 줄: 「기상 07:00」 + 「7h30m」
-     v21 — 달력 3안: 기상 시각과 수면 시간을 한 줄로 「7:00 (7.5h)」 */
+     v21 — 달력 3안: 기상 시각과 수면 시간을 한 줄로 「7:00 (7.5h)」
+     v33 — 수면을 설친 날(quality='설침')은 달력 띠에 「설침 (7h)」로 한 줄 간결하게.
+     시간이 있으면 시간을, 시간이 없으면 시각을 괄호에 붙인다. */
   HL.sleepBandParts = function (e) {
     const h = HL.sleepHours(e);
+    if (e && e.quality === '설침') {
+      let sub = '';
+      if (h != null) sub = '(' + HL.fmtHoursShort(h) + ')';
+      else if (e.sleepEnd) sub = '(' + String(HL.fmtTime(e.sleepEnd)).replace(/^0/, '') + ')';
+      return { text: '설침', sub: sub, one: true, bad: true };
+    }
     if (e && e.sleepEnd) {
       const t = String(HL.fmtTime(e.sleepEnd)).replace(/^0/, '');
       return { text: t, sub: h != null ? '(' + HL.fmtHoursShort(h) + ')' : '', one: true };

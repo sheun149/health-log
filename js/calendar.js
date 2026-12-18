@@ -81,8 +81,20 @@
      이름 기반 항목에서만 합치고 혈압·수면·체중·컨디션처럼 값이 다른 띠는 합치지 않는다. */
   const REPEAT_CATS = { exercise: 1, symptom: 1, food: 1, caffeine: 1, med: 1, memo: 1 };
   function bandNameOf(e) { return e.name || HL.entryLabel(e); }
+  /* v33 — 증상 정도(약함·보통·심함)를 달력 띠에 한 글자로 붙인다: 두통(약)·코막힘(중)·어깨 담(심) */
+  const SYM_DEG = { '약함': '약', '보통': '중', '심함': '심' };
+  function symDegText(e) { return SYM_DEG[e && e.intensity] || ''; }
+  function symBandKey(e) {
+    const d = symDegText(e);
+    return bandNameOf(e) + (d ? '(' + d + ')' : '');
+  }
+  function bandCompareText(e) {
+    if (e.cat === 'food') return foodBandText(e);
+    if (e.cat === 'symptom') return symBandKey(e);
+    return bandNameOf(e);
+  }
   function countBands(list, cat, text) {
-    return list.filter(e => e.cat === cat && (cat === 'food' ? foodBandText(e) : bandNameOf(e)) === text).length;
+    return list.filter(e => e.cat === cat && bandCompareText(e) === text).length;
   }
   function repBand(base, text, n) {
     const b = Object.assign({}, base, { text: text + (n > 1 ? ' ×' + n : '') });
@@ -91,20 +103,34 @@
   }
   function mergeRepeatedBands(bands) {
     const count = {}, seen = {};
+    const keyOf = b => b.cat + '\u0001' + (b.sx ? b.text + b.sub : b.text);
     bands.forEach(b => {
       if (!REPEAT_CATS[b.cat] || b.num) return;
-      const k = b.cat + '\u0001' + b.text;
+      const k = keyOf(b);
       count[k] = (count[k] || 0) + 1;
     });
     const out = [];
     bands.forEach(b => {
       if (!REPEAT_CATS[b.cat] || b.num) { out.push(b); return; }
-      const k = b.cat + '\u0001' + b.text;
+      const k = keyOf(b);
       if (seen[k]) return;
       seen[k] = true;
-      out.push(count[k] > 1 ? Object.assign({}, b, { text: b.text + ' ×' + count[k], rep: count[k] }) : b);
+      if (count[k] > 1) {
+        out.push(b.sx ? Object.assign({}, b, { sub: b.sub + ' ×' + count[k], rep: count[k] })
+          : Object.assign({}, b, { text: b.text + ' ×' + count[k], rep: count[k] }));
+      } else out.push(b);
     });
     return out;
+  }
+  /* v33 — 증상 띠는 이름과 정도를 나눠 담는다: <b>두통</b><i>(심)</i>.
+     좁은 칸에서는 이름만 말줄임되고 정도()는 끝까지 보인다. 정도가 없으면 예전 띠 그대로. */
+  function symBand(e, n) {
+    const name = bandNameOf(e);
+    const d = symDegText(e);
+    if (!d) return repBand({ cat: 'symptom' }, name, n || 1);
+    const b = { cat: 'symptom', text: name, sub: '(' + d + ')' + (n > 1 ? ' ×' + n : ''), sx: true };
+    if (n > 1) b.rep = n;
+    return b;
   }
   function bandOf(e) {
     if (e.cat === 'bp') return { cat: 'bp', text: (e.sys || '') + '/' + (e.dia || ''), num: true };
@@ -116,6 +142,7 @@
     if (e.cat === 'condition') return { cat: 'condition', text: condBandText(e), cond: true };
     if (e.cat === 'food') return { cat: 'food', text: foodBandText(e), food: true };
     if (e.cat === 'hospital') return { cat: 'hospital', text: hospitalBandText(e) };
+    if (e.cat === 'symptom') return symBand(e, 1);
     return { cat: e.cat, text: e.name || HL.entryLabel(e) };
   }
   /* v19 — 잠든 날짜에만 보여 주는 취침 띠 (기록 자체는 기상일에 하나) */
@@ -161,7 +188,7 @@
     const cond = list.filter(e => e.cat === 'condition').slice(-1)[0];
     if (cond) out.push({ cat: 'condition', text: condBandText(cond), cond: true });
     const sym = list.filter(e => e.cat === 'symptom' && e.name !== '수면');
-    if (sym.length) { const t = bandNameOf(sym[0]); out.push(repBand({ cat: 'symptom' }, t, countBands(sym, 'symptom', t))); }
+    if (sym.length) out.push(symBand(sym[0], countBands(sym, 'symptom', symBandKey(sym[0]))));
     const ex = list.filter(e => e.cat === 'exercise')[0];
     if (ex) { const t = bandNameOf(ex); out.push(repBand({ cat: 'exercise' }, t, countBands(list, 'exercise', t))); }
     const food = list.filter(e => e.cat === 'food')[0];
@@ -271,7 +298,7 @@
         '<span class="dnum">' + d.getDate() + '</span>' +
         (shown.length ? '<span class="bands">' + shown.map(b => {
           const c = HL.CAT[b.cat];
-          return '<span class="b' + (b.num ? ' num' : '') + (b.sub ? (b.one ? ' one3' : ' two') : '') + (b.night ? ' night' : '') + (b.cond ? ' cond' : '') + (b.food ? ' foodx' : '') + (b.rep ? ' rep' : '') +
+          return '<span class="b' + (b.num ? ' num' : '') + (b.sub && !b.sx ? (b.one ? ' one3' : ' two') : '') + (b.night ? ' night' : '') + (b.cond ? ' cond' : '') + (b.food ? ' foodx' : '') + (b.sx ? ' sx' : '') + (b.rep ? ' rep' : '') +
             '" style="--t:' + c.tint + ';--d:' + c.deep + '">' +
             (b.sub ? '<b>' + esc(b.text) + '</b><i>' + esc(b.sub) + '</i>' : esc(b.text)) + '</span>';
         }).join('') + '</span>' : '') +
@@ -419,6 +446,8 @@
     const out = [];
     const delBtn = opt => '<button class="ox" type="button" data-del="' + id + '" aria-label="' + esc(opt) + ' 삭제">' + X_SVG + '</button>';
     const dur = h != null ? '<i>(' + esc(HL.fmtHours(h)) + ')</i>' : '';
+    /* v33 — 수면 질이 보통이 아닐 때(좋음·설침)만 칩에 작게 덧붙인다 · 시각·시간 없이 질만 남긴 기록도 칩으로 */
+    const q = e.quality && e.quality !== '보통' ? '<i>' + esc(e.quality) + '</i>' : '';
     if (e.__sleepStartOn) {
       /* 잠든 날 카드에서는 취침만 (기록은 기상일 하나, 지우기 없음) */
       return '<span class="ochip ro" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
@@ -432,16 +461,17 @@
         (sd && sd !== k ? '<i class="pd">' + esc(HL.md(sd)) + '</i>' : '') + '</span>');
     } else if (e.sleepStart) {
       out.push('<span class="ochip" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
-        '<b>취침 ' + esc(HL.fmtTime(e.sleepStart)) + '</b>' + delBtn('취침 ' + HL.fmtTime(e.sleepStart)) + '</span>');
+        '<b>취침 ' + esc(HL.fmtTime(e.sleepStart)) + '</b>' + q + delBtn('취침 ' + HL.fmtTime(e.sleepStart)) + '</span>');
     }
     if (e.sleepEnd) {
-      /* v21 — 수면 질이 보통이 아닐 때(좋음·설침)만 칩에 작게 덧붙인다 */
-      const q = e.quality && e.quality !== '보통' ? '<i>' + esc(e.quality) + '</i>' : '';
       out.push('<span class="ochip" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
         '<b>기상 ' + esc(HL.fmtTime(e.sleepEnd)) + '</b>' + dur + q + delBtn('기상 ' + HL.fmtTime(e.sleepEnd)) + '</span>');
     } else if (!e.sleepStart && h != null) {
       out.push('<span class="ochip" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
-        '<b>' + esc(HL.fmtHours(h)) + '</b>' + delBtn(HL.fmtHours(h)) + '</span>');
+        '<b>' + esc(HL.fmtHours(h)) + '</b>' + q + delBtn(HL.fmtHours(h)) + '</span>');
+    } else if (!e.sleepStart && h == null) {
+      out.push('<span class="ochip" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
+        '<b>수면</b>' + q + delBtn('수면') + '</span>');
     }
     return out.join('');
   }

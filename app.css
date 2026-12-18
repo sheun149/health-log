@@ -1672,3 +1672,29 @@ html, body { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
   font-size: 11px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap;
 }
 .radd-btn:active { transform: scale(.97); }
+
+/* =========================================================
+   바디체크 v33 — 달력 띠: 수면 설침 「설침 (7h)」 · 증상 정도 「두통(심)」
+   ========================================================= */
+/* 증상 띠 — <b>이름</b><i>(정도)</i> 한 줄. 좁으면 이름만 말줄임되고 정도는 끝까지 보인다 */
+.bands .b.sx {
+  display: flex; align-items: center; justify-content: flex-start; gap: 0;
+  overflow: hidden; letter-spacing: -.05em;
+}
+.bands .b.sx b {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-weight: 800;
+}
+.bands .b.sx i {
+  flex: 0 0 auto; font-style: normal; font-weight: 800; white-space: nowrap;
+  letter-spacing: -.035em;
+}
+@media (max-width: 372px) {
+  .bands .b.sx { letter-spacing: -.06em; }
+  .bands .b.sx i { letter-spacing: -.05em; }
+}
+/* 전체 보기 — 아무것도 잘리지 않게 일반 띠처럼 줄바꿈 */
+.grid.xall .bands .b.sx { display: block; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+.grid.xall .bands .b.sx b, .grid.xall .bands .b.sx i {
+  display: inline; overflow: visible; text-overflow: clip; white-space: normal;
+}

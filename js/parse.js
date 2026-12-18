@@ -74,16 +74,18 @@
 
   function sleepIn(text) {
     if (/낮잠/.test(text)) return null;   // 낮잠은 '졸림' 기록으로
-    let m = text.match(/(수면|숙면|잠|잤|자고)[^\d]{0,8}(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분)?/);
+    /* v33 — '6.5시간'·'6.5h'처럼 소수 시간·h 단위도 수면 시간으로 */
+    let m = text.match(/(수면|숙면|잠|잤|자고)[^\d]{0,8}(\d{1,2}(?:\.\d{1,2})?)\s*(?:시간|h\b|H\b)(?:\s*(\d{1,2})\s*분)?/);
     let h, mi;
     if (m) { h = +m[2]; mi = +(m[3] || 0); }
     else {
-      m = text.match(/(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분)?[^\d]{0,8}(?:잤|잠들|수면|자고)/);
+      m = text.match(/(\d{1,2}(?:\.\d{1,2})?)\s*(?:시간|h\b|H\b)(?:\s*(\d{1,2})\s*분)?[^\d]{0,8}(?:잤|잠들|수면|자고)/);
       if (!m) return null;
       h = +m[1]; mi = +(m[2] || 0);
     }
     if (h > 16) return null;
-    if (/(\d{1,2})\s*시간\s*반/.test(text)) { h += 0.5; mi = 0; }
+    if (!/^\d+$/.test(String(h))) { const whole = Math.floor(h); mi += Math.round((h - whole) * 60); h = whole; }
+    else if (/(^|[^\d.])\d{1,2}\s*시간\s*반/.test(text)) { h += 0.5; mi = 0; }
     let wakes = null;
     const w = text.match(/(\d{1,2})\s*번\s*(?:깼|깸|깨|깨서|깨어)/);
     if (w) wakes = +w[1];
@@ -428,8 +430,8 @@
   }
 
   function intensityOf(t) {
-    if (/(심해|심함|심하고|너무|유독|계속|종일|하루 종일|못 견|극심|최악)/.test(t)) return '심함';
-    if (/(약간|조금|살짝|좀|가끔)/.test(t)) return '약함';
+    if (/(심해|심하|심함|너무|유독|계속|종일|하루 종일|못 견|극심|최악)/.test(t)) return '심함';
+    if (/(약간|약하|조금|살짝|좀|가끔)/.test(t)) return '약함';
     return '';
   }
 
@@ -611,8 +613,8 @@
         rest = rest.replace(/(\d{1,2})\s*(?:시|:)\s*(?:반|\d{1,2}\s*분|\d{2})?/g, ' ')
           .replace(/(수면|숙면|취침|기상|일어났\S*|일어나\S*|일어남|깨어|깼|자서|자고|자는|잠들\S*|누워|누웠\S*|눕|잠에\s*들|자러|눈\s*떴|눈떴|눈\s*뜸|못\s*자\S*|한참|설쳤|설쳐|설침|뒤척\S*|잠귀|자다\s*깸|자다\s*깨)/g, ' ');
       } else {
-        rest = rest.replace(/(수면|숙면|잠|잤|자고)[^\d]{0,8}\d{1,2}\s*시간(?:\s*\d{1,2}\s*분)?/g, ' ');
-        rest = rest.replace(/\d{1,2}\s*시간(?:\s*\d{1,2}\s*분)?\s*(?:반)?\s*(?:잤|잠들|자고|수면)/g, ' ');
+        rest = rest.replace(/(수면|숙면|잠|잤|자고)[^\d]{0,8}\d{1,2}(?:\.\d{1,2})?\s*(?:시간|h\b|H\b)(?:\s*\d{1,2}\s*분)?/g, ' ');
+        rest = rest.replace(/\d{1,2}(?:\.\d{1,2})?\s*(?:시간|h\b|H\b)(?:\s*\d{1,2}\s*분)?\s*(?:반)?\s*(?:잤|잠들|자고|수면)/g, ' ');
         rest = rest.replace(/(어젯?밤|어제|오늘|아침에?)\s*(에)?\s*(잤|잠|잤어)/g, ' ');
       }
       rest = rest.replace(/\d{1,2}\s*번\s*(?:깼|깸|깨|깨서|깨어)/g, ' ');
@@ -733,6 +735,12 @@
         };
         if (hospReasons && hospReasons.length) item.reasons = hospReasons;
         if (foodTags) item.foodTags = foodTags;
+        /* v33 — 시각·시간 없이 '수면 설침'·'숙면'처럼 질만 남긴 수면 기록에도 질을 저장 */
+        if (hit.cat === 'sleep') {
+          const sm = wakeMeta(t);
+          if (sm.quality) item.quality = sm.quality;
+          if (sm.wakes != null) item.wakes = sm.wakes;
+        }
         if (hit.cat === 'condition') {
           const lv = HL.COND_SCORE[hit.name] != null ? hit.name : HL.condLevelFromName(hit.name);
           item.name = lv; item.cond = lv; item.condScore = HL.COND_SCORE[lv];
@@ -798,6 +806,8 @@
         if (it.reasons && it.reasons.length) same.reasons = HL.normReasons((same.reasons || []).concat(it.reasons));
         if (it.intensity === '심함') same.intensity = '심함';
         else if (it.intensity && !same.intensity) same.intensity = it.intensity;
+        if (it.quality && !same.quality) same.quality = it.quality;
+        if (it.wakes != null && same.wakes == null) same.wakes = it.wakes;
       } else merged.push(it);
     });
     res.items = merged;
