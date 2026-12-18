@@ -62,6 +62,50 @@
     return base;
   }
 
+  /* v29 — 병원 '방문 이유' 칩(2안 태그 칩): 내가 기록한 이유를 횟수순으로 앞에 + 기본 이유,
+     여러 개 고를 수 있는 토글. '+ 직접 입력'으로 새 이유를 바로 더한다. */
+  function paintReasonChips() {
+    const box = $('#fReasonChips');
+    if (!box) return;
+    const sel = (draft && Array.isArray(draft.reasons)) ? draft.reasons : [];
+    const selKeys = sel.map(r => HL.learnKey(r));
+    const list = HL.reasonPresetOrder();
+    const seen = list.map(r => HL.learnKey(r));
+    sel.forEach(r => { const k = HL.learnKey(r); if (seen.indexOf(k) === -1) { list.push(r); seen.push(k); } });
+    box.innerHTML = list.map(r => {
+      const on = selKeys.indexOf(HL.learnKey(r)) !== -1;
+      return '<button type="button" class="rchip' + (on ? ' on' : '') + '" data-rchip="' + esc(r) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(r) + '</button>';
+    }).join('');
+  }
+  function toggleReason(name) {
+    if (!draft) return;
+    if (!Array.isArray(draft.reasons)) draft.reasons = [];
+    const k = HL.learnKey(name);
+    const i = draft.reasons.findIndex(r => HL.learnKey(r) === k);
+    if (i === -1) {
+      if (draft.reasons.length >= HL.REASON_MAX) { HL.toast('방문 이유는 ' + HL.REASON_MAX + '개까지 고를 수 있어요'); return; }
+      draft.reasons.push(String(name).trim());
+    } else {
+      draft.reasons.splice(i, 1);
+    }
+    paintReasonChips();
+  }
+  function addReasonFromInput() {
+    const inp = $('#fReasonAdd');
+    if (!inp || !draft) return false;
+    const v = HL.normReasons([inp.value])[0];
+    if (!v) { inp.focus(); return false; }
+    if (!Array.isArray(draft.reasons)) draft.reasons = [];
+    const k = HL.learnKey(v);
+    if (!draft.reasons.some(r => HL.learnKey(r) === k)) {
+      if (draft.reasons.length >= HL.REASON_MAX) { HL.toast('방문 이유는 ' + HL.REASON_MAX + '개까지 고를 수 있어요'); return false; }
+      draft.reasons.push(v);
+    }
+    inp.value = '';
+    paintReasonChips();
+    return true;
+  }
+
   function photoPreview() {
     const box = $('#wPhotoPrev');
     if (!box) return;
@@ -105,8 +149,11 @@
     $('#intensityField').hidden = !(cat === 'symptom' || cat === 'exercise');
     $('#foodField').hidden = cat !== 'food';
     $('#hospFields').hidden = cat !== 'hospital';
+    if ($('#hospReasonField')) $('#hospReasonField').hidden = cat !== 'hospital';
     $('#fNameLabel').textContent = cat === 'hospital' ? '병원명' : cat === 'med' ? '약 이름' : cat === 'memo' ? '내용' : '항목';
     $('#fName').placeholder = cat === 'hospital' ? '예: 한의원' : cat === 'memo' ? '예: 물 1L 마심' : '예: 콧물';
+
+    if (cat === 'hospital') paintReasonChips();
 
     const presets = presetsFor(cat);
     $('#fChips').innerHTML = presets.map(p => '<button class="fchip" type="button" data-fchip="' + esc(p) + '">' + esc(p) + '</button>').join('');
@@ -213,6 +260,7 @@
         startManual: true,
         wakes: e.wakes != null ? e.wakes : '', quality: e.quality || '보통',
         photo: e.photo ? Object.assign({}, e.photo) : null, photoDirty: false,
+        reasons: e.cat === 'hospital' ? HL.reasonsOf(e) : [],
         ref: e.ref || null, src: e.src || '', part: e.part || ''
       };
       $('#entryTitle').textContent = '기록 수정';
@@ -224,6 +272,7 @@
         id: null, cat: opt.cat || 'symptom', date: initDate, time: opt.time || HL.nowTime(),
         name: '', intensity: '보통', cond: exCond ? HL.condOf(exCond) : '보통', foodTags: ['야식'], origDetail: '',
         sys: '', dia: '', pulse: '', rx: '', cost: '', next: '', memo: '', detail: '', tags: [],
+        reasons: [],
         weight: '', muscle: '', fatPct: '', fatMass: '', visceral: '',
         hours: '', mins: '', sleepStart: '', sleepEnd: '', wakes: '', quality: '보통', photo: null, photoDirty: false,
         sleepStartDate: '', sleepEndDate: '', startManual: false
@@ -244,6 +293,7 @@
     $('#fSleepStart').value = draft.sleepStart || ''; $('#fSleepEnd').value = draft.sleepEnd || '';
     $('#fSleepStartDate').value = draft.sleepStartDate || draft.date;
     $('#fSleepEndDate').value = draft.sleepEndDate || draft.date;
+    if ($('#fReasonAdd')) $('#fReasonAdd').value = '';
     paintEntryForm();
     HL.openSheet('entrySheet');
     $('#entrySheet').scrollTop = 0;
@@ -345,6 +395,9 @@
       e.rx = $('#fRx').value.trim();
       e.cost = $('#fCost').value ? +$('#fCost').value : 0;
       e.next = $('#fNext').value || '';
+      /* v29 — 방문 이유(여러 개). 직접 입력칸에 적어 두고 저장을 눌러도 빠지지 않게 함께 넣는다 */
+      const pendR = $('#fReasonAdd') ? $('#fReasonAdd').value : '';
+      e.reasons = HL.normReasons((Array.isArray(draft.reasons) ? draft.reasons : []).concat(pendR ? [pendR] : []));
     }
     if (cat === 'weight') {
       const num = v => { const n = parseFloat(v); return isNaN(n) ? null : n; };
@@ -495,6 +548,7 @@
         }
       }
       if (it.cat === 'food' && Array.isArray(it.foodTags)) e.foodTags = it.foodTags.slice();
+      if (it.cat === 'hospital' && Array.isArray(it.reasons) && it.reasons.length) e.reasons = HL.normReasons(it.reasons);
       if (it.cat === 'bp') { e.sys = it.sys; e.dia = it.dia; if (it.pulse) e.pulse = it.pulse; e.tags = ['혈압']; }
       if (it.cat === 'weight') {
         e.tags = ['체중', '인바디'];
@@ -905,8 +959,9 @@
     html += '<div class="doc-sec"><h3>직전 진료 · 처방</h3>';
     if (d.lastHosp) {
       const h = d.lastHosp;
+      const hreas = HL.reasonsOf(h);
       html += '<div class="doc-item"><span class="k" style="background:' + HL.CAT.hospital.tint + ';color:' + HL.CAT.hospital.deep + '">' + HL.md(h.date) + '</span>' +
-        '<div class="v"><b>' + esc(h.name) + '</b><span>' + esc(h.rx || h.detail || '진료 기록') + (h.cost ? ' · ' + Number(h.cost).toLocaleString('ko-KR') + '원' : '') + '</span></div></div>';
+        '<div class="v"><b>' + esc(h.name) + '</b><span>' + esc((hreas.length ? hreas.join(' · ') + ' · ' : '') + (h.rx || h.detail || '진료 기록')) + (h.cost ? ' · ' + Number(h.cost).toLocaleString('ko-KR') + '원' : '') + '</span></div></div>';
       if (d.nextHosp) {
         html += '<div class="doc-item"><span class="k" style="background:#EEF5FE;color:#2A63A6">예정</span>' +
           '<div class="v"><b>다음 진료 ' + HL.md(d.nextHosp.next) + ' · ' + esc(d.nextHosp.name) + '</b><span>' + HL.diffDays(d.today, d.nextHosp.next) + '일 후</span></div></div>';
@@ -1302,6 +1357,17 @@
       if (!b) return;
       $('#fName').value = b.getAttribute('data-fchip');
       draft.name = b.getAttribute('data-fchip');
+    });
+    /* v29 — 방문 이유 태그 칩(다중 선택) · 직접 입력 */
+    if ($('#fReasonChips')) {
+      $('#fReasonChips').addEventListener('click', ev => {
+        const b = ev.target.closest('[data-rchip]');
+        if (b) toggleReason(b.getAttribute('data-rchip'));
+      });
+    }
+    if ($('#fReasonAddBtn')) $('#fReasonAddBtn').addEventListener('click', addReasonFromInput);
+    if ($('#fReasonAdd')) $('#fReasonAdd').addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') { ev.preventDefault(); addReasonFromInput(); }
     });
     document.querySelectorAll('#fIntensity button').forEach(b => b.addEventListener('click', () => {
       document.querySelectorAll('#fIntensity button').forEach(x => x.classList.remove('is-on'));

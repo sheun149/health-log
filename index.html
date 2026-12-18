@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="./app.css?v=28" />
+<link rel="stylesheet" href="./app.css?v=29" />
 </head>
 <body>
 <div class="app" id="app">
@@ -308,6 +308,17 @@
         <button type="button" data-v="야식" class="is-on">야식</button>
       </div>
     </div>
+    <div class="field" id="hospReasonField" hidden>
+      <label class="flabel" for="fReasonAdd">방문 이유 <em class="flabel-em">여러 개 고를 수 있어요</em></label>
+      <div class="rfield" id="fReasons">
+        <div class="rchips" id="fReasonChips" role="group" aria-label="방문 이유"></div>
+        <div class="radd">
+          <span class="plus-mini" aria-hidden="true">+</span>
+          <input id="fReasonAdd" type="text" placeholder="직접 입력 (예: 손목 통증)" autocomplete="off" enterkeyhint="done" maxlength="24" />
+          <button class="radd-btn" id="fReasonAddBtn" type="button">추가</button>
+        </div>
+      </div>
+    </div>
     <div class="field" id="hospFields" hidden>
       <label class="fcol"><span class="flabel">처방 · 소견</span><input id="fRx" type="text" placeholder="예: 소청룡탕 7일분" /></label>
       <div class="row2">
@@ -578,16 +589,16 @@
 <div class="toast" id="toast" hidden></div>
 
 <noscript><p style="padding:24px;text-align:center;font-size:13px">이 앱은 자바스크립트가 필요해요.</p></noscript>
-<script src="./js/core.js?v=28"></script>
-<script src="./js/db.js?v=28"></script>
-<script src="./js/parse.js?v=28"></script>
-<script src="./js/calendar.js?v=28"></script>
-<script src="./js/patterns.js?v=28"></script>
-<script src="./js/issues.js?v=28"></script>
-<script src="./js/sheets.js?v=28"></script>
-<script src="./js/checkup.js?v=28"></script>
-<script src="./js/supp.js?v=28"></script>
-<script src="./js/wh.js?v=28"></script>
-<script src="./js/main.js?v=28"></script>
+<script src="./js/core.js?v=29"></script>
+<script src="./js/db.js?v=29"></script>
+<script src="./js/parse.js?v=29"></script>
+<script src="./js/calendar.js?v=29"></script>
+<script src="./js/patterns.js?v=29"></script>
+<script src="./js/issues.js?v=29"></script>
+<script src="./js/sheets.js?v=29"></script>
+<script src="./js/checkup.js?v=29"></script>
+<script src="./js/supp.js?v=29"></script>
+<script src="./js/wh.js?v=29"></script>
+<script src="./js/main.js?v=29"></script>
 </body>
 </html>

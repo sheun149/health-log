@@ -352,11 +352,15 @@
   function ochipHtml(e) {
     const p = chipParts(e);
     const nw = HL.state.newIds.indexOf(e.id) !== -1 ? ' new' : '';
+    const rs = e.cat === 'hospital' ? HL.reasonsOf(e) : [];
     const bits = p.bits.map(b => shortText(b, 12)).filter(Boolean).slice(0, 2).join(' · ');
     const pin = e.photo ? '<span class="cpin" aria-label="사진 첨부됨"></span>' : '';
-    return '<span class="ochip' + nw + '" role="button" tabindex="0" data-id="' + e.id + '" title="' + esc(e.name || '') + '">' +
+    /* v29 — 병원 방문 이유는 파란 태그 칩(2안) — 병원명 옆에 붙이고 좁은 폭에서는 줄바꿈 */
+    const tags = rs.map(r => '<span class="rtag sm">' + esc(r) + '</span>').join('');
+    const title = [e.name].concat(rs).filter(Boolean).join(' · ');
+    return '<span class="ochip' + (rs.length ? ' hosp' : '') + nw + '" role="button" tabindex="0" data-id="' + e.id + '" title="' + esc(title) + '">' +
       (e.time ? '<i class="ot">' + esc(e.time) + '</i>' : '') +
-      '<b>' + esc(p.main) + '</b>' + pin +
+      '<b>' + esc(p.main) + '</b>' + pin + tags +
       (bits ? '<i>' + esc(bits) + '</i>' : '') +
       '<button class="ox" type="button" data-del="' + e.id + '" aria-label="' + esc(p.main) + ' 삭제">' + X_SVG + '</button></span>';
   }
@@ -523,9 +527,12 @@
       if (e.memo) bits.push(e.memo);
     } else if (e.cat === 'hospital') {
       main = shortText(e.name, 14);
-      if (e.rx) bits.push(e.rx);
-      if (e.cost) bits.push(Number(e.cost).toLocaleString('ko-KR') + '원');
-      if (e.memo) bits.push(e.memo);
+      /* v29 — 방문 이유가 있으면 이름 옆에 파란 태그 칩으로 보여 주고(ochipHtml), 없으면 예전처럼 처방·비용·메모를 작게 */
+      if (!HL.reasonsOf(e).length) {
+        if (e.rx) bits.push(e.rx);
+        if (e.cost) bits.push(Number(e.cost).toLocaleString('ko-KR') + '원');
+        if (e.memo) bits.push(e.memo);
+      }
     } else {
       main = shortText(e.name, 14);
       if (e.intensity) bits.push(e.intensity);

@@ -444,7 +444,7 @@
   const FREE_PART_W = /(넘어서|지나서|부터|까지|정도|즈음|같아|같음|느낌|기분|요즘|인데|는데|그런데|했어|했음|했다|했는데|났어|났음|나서|나고|해서|지만)/g;
   const FREE_JO_W = /^(이|가|은|는|을|를|에|에서|에게|으로|로|와|과|도|만|랑|이랑|하고|그리고|또|및|좀|만큼|보다|처럼|이나|나|요|서|쯤|그|저|뭐|뭐지|그러니까|그니까|저기|이거|그거|막|약간|어|으|음|아)$/;
   /* 몸이 아프거나 불편하다는 말 → 증상·컨디션으로 */
-  const FREE_SYM_W = /(아프|아팠|아플|아픔|아파|아픈|아린|따가|따끔|쓰리|쓰라|쑤시|쑤셔|결리|결림|뭉침|뭉친|뻐근|시림|시린|시려|부음|부어|붓기|붓는|부종|답답|어지|현기|울렁|메스꺼|구역|토할|컨디션|몸살|피곤|기력|무기력|불편|통증|염증|열남|미열|발열|한기|오한|저림|저리|경련|쥐남|쥐가|가려|간지|두드러기|발진|가렵|시큰|욱신|아려|찌릿|쑤셔|부었|결려|뻐근하|힘이 없|기운이 없|숨이 차|숨차|목이 잠|갈증|불편하|무거|무겁|쳐지|처짐)/;
+  const FREE_SYM_W = /(아프|아팠|아플|아픔|아파|아픈|아린|따가|따끔|쓰리|쓰라|쑤시|쑤셔|결리|결림|뭉침|뭉친|뻐근|시림|시린|시려|부음|부어|붓기|붓는|부종|답답|어지|현기|울렁|메스꺼|구역|토할|컨디션|몸살|피곤|기력|무기력|불편|통증|염증|열남|미열|발열|한기|오한|저림|저리|경련|쥐남|쥐가|가려|간지|두드러기|발진|가렵|시큰|욱신|아려|찌릿|쑤셔|부었|결려|뻐근하|힘이 없|기운이 없|숨이 차|숨차|목이 잠|갈증|불편하|무거|무겁|쳐지|처짐|찝힘|찝혀|찝히|이물감|비염|등근육)/;
   /* '1시간'·'30분'처럼 숫자·단위만 남은 조각은 기록이 아니다 */
   const FREE_UNIT_ONLY = /^(?:\d{1,3}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)?\s*(?:시간|분|회|번|잔|개|세트|명|살|일|kg|㎏|g|ml|L|원|%)$/;
   /* 한 문장에서 다른 항목이 이미 잡혔는데 남은 것이 '찍었어'·'먹었어' 같은 동사 꼬리뿐이면 기록으로 만들지 않는다 */
@@ -476,6 +476,26 @@
     return { phrase: phrase.length > 40 ? phrase.slice(0, 40) : phrase, sym: sym };
   }
   HL.freeformPhrase = freeformPhrase;
+
+  /* v29 — "정형외과 목 찝힘"·"이비인후과 목 이물감"처럼 병원명 옆에 붙은 증상·이유를 방문 이유(reasons)로.
+     처방·진료·다녀왔 같은 말이 섞이면 이유로 보지 않는다(예전 처방·소견 해석 유지). */
+  const HOSP_NOT_REASON = /(처방|진료|검진|재진|초진|예약|다녀|갔|왔|방문|진찰|약국|수납|접수)/;
+  const HOSP_REASON_FILLER = /(가서|가고|갔다가|갔더니|하러|때문에|때문|위해|보러|받으러|다녀와서|다녀와|에서)/g;
+  function hospitalReasonFrom(t, h, win) {
+    const word = t.slice(h.start, h.end);
+    if (!word) return '';
+    let rest = win;
+    const at = rest.indexOf(word);
+    rest = at === -1 ? rest.replace(word, ' ') : (rest.slice(0, at) + ' ' + rest.slice(at + word.length));
+    if (!rest.trim()) return '';
+    if (HOSP_NOT_REASON.test(rest)) return '';
+    rest = rest.replace(HOSP_REASON_FILLER, ' ');
+    const fp = freeformPhrase(rest);
+    if (!fp) return '';
+    const phrase = String(fp.phrase || '').replace(/\s+/g, ' ').trim();
+    if (!phrase || phrase.length > 20) return '';
+    return phrase;
+  }
 
   /* v22 — '커피 두 잔'·'아아 세잔'처럼 숫자를 말로 써도 잔 수를 센다 */
   const CUP_WORD = { '한': 1, '하나': 1, '두': 2, '둘': 2, '세': 3, '셋': 3, '네': 4, '넷': 4,
@@ -633,7 +653,7 @@
       const t = seg.trim();
       if (!t || !/[0-9A-Za-z가-힣]/.test(t)) return;
       const hits = dictHits(t);
-      if (!hits.length) { freeSegs.push(t); return; }
+      if (!hits.length) { freeSegs.push({ t: t, prev: res.items[res.items.length - 1] || null }); return; }
       /* '소청룡탕 복용' → 약 이름이 있으면 두루뭉실한 '약'은 따로 만들지 않는다(병원도 같다) */
       [['med', '약'], ['hospital', '병원']].forEach(pair => {
         if (!hits.some(h => h.d.cat === pair[0] && h.d.name !== pair[1])) return;
@@ -695,6 +715,12 @@
           const rx = win.match(/처방[^,.]*/);
           if (rx) detail = rx[0];
         }
+        /* v29 — 병원명 옆에 붙은 말을 방문 이유(reasons)로 연결 */
+        let hospReasons = null;
+        if (hit.cat === 'hospital') {
+          const rr = hospitalReasonFrom(t, h, win);
+          if (rr) hospReasons = HL.normReasons([rr]);
+        }
         let tt = parseTime(win);
         if (!tt && hit.cat === 'food' && foodHitInfos.length > 1) tt = parseTime(t);
         if (!tt && hit.cat === 'symptom' && hit.name === '졸림' && /낮잠/.test(win)) tt = '14:00';
@@ -705,6 +731,7 @@
           /* 시각을 숫자로 직접 말했는지 — '기상 직후' 항목을 일어난 시각 뒤로 밀 때 쓴다 */
           timeStated: tt ? /(\d{1,2})\s*시(?!간)/.test(win) || /\d{1,2}:\d{2}/.test(win) : false
         };
+        if (hospReasons && hospReasons.length) item.reasons = hospReasons;
         if (foodTags) item.foodTags = foodTags;
         if (hit.cat === 'condition') {
           const lv = HL.COND_SCORE[hit.name] != null ? hit.name : HL.condLevelFromName(hit.name);
@@ -719,21 +746,29 @@
        날짜·시각·강도 말을 걷어 낸 핵심 문구가 남으면 저장한다.
        몸이 아프거나 불편하다는 말이면 증상·컨디션, 아니면 일반 메모. */
     freeSegs.forEach(seg => {
-      const free = freeformPhrase(seg);
+      const segText = (seg && typeof seg === 'object') ? seg.t : seg;
+      const free = freeformPhrase(segText);
       if (!free) return;
       const phrase = free.phrase, sym = free.sym;
+      /* v29 — "정형외과 목 찝힘, 등근육 부족"처럼 병원 뒤에 이어 붙은 증상 말은 그 병원의 방문 이유로 */
+      const prev = (seg && typeof seg === 'object') ? seg.prev : null;
+      if (sym && prev && prev.cat === 'hospital' && Array.isArray(prev.reasons) && prev.reasons.length) {
+        prev.reasons = HL.normReasons(prev.reasons.concat([phrase]));
+        res.matched = true;
+        return;
+      }
       /* '영양제 다 먹었어'는 영양제 체크로 이미 끝난 문장 — 메모를 또 만들지 않는다 */
       if (res.suppAll && /영양제/.test(phrase)) return;
       /* 다른 항목이 이미 잡힌 문장의 동사 꼬리('오늘 아침 52.4kg 찍었어')는 버린다 */
       if (!sym && (res.items.length || res.supp.length || res.period) && FREE_TAIL_ONLY.test(phrase)) return;
-      const tt = parseTime(seg);
+      const tt = parseTime(segText);
       const condPhrase = /(컨디션|몸\s*상태|몸이?\s*안\s*좋|몸이?\s*좋|몸이?\s*나쁘|몸이?\s*최악)/.test(phrase);
       if (condPhrase) {
         const lv = HL.condLevelFromName(phrase);
         res.items.push({
           cat: 'condition', name: lv, cond: lv, condScore: HL.COND_SCORE[lv],
           tags: ['컨디션', lv], detail: '', intensity: '', time: tt,
-          timeStated: !!tt && (/(\d{1,2})\s*시(?!간)/.test(seg) || /\d{1,2}:\d{2}/.test(seg))
+          timeStated: !!tt && (/(\d{1,2})\s*시(?!간)/.test(segText) || /\d{1,2}:\d{2}/.test(segText))
         });
       } else {
         res.items.push({
@@ -741,9 +776,9 @@
           name: phrase,
           tags: sym ? ['증상'] : [],
           detail: '',
-          intensity: sym ? intensityOf(seg) : '',
+          intensity: sym ? intensityOf(segText) : '',
           time: tt,
-          timeStated: !!tt && (/(\d{1,2})\s*시(?!간)/.test(seg) || /\d{1,2}:\d{2}/.test(seg))
+          timeStated: !!tt && (/(\d{1,2})\s*시(?!간)/.test(segText) || /\d{1,2}:\d{2}/.test(segText))
         });
       }
       res.matched = true;
@@ -760,6 +795,7 @@
         if (!same.detail && it.detail) same.detail = it.detail;
         if (!same.time && it.time) same.time = it.time;
         if (!same.sleepStart && it.sleepStart) { same.sleepStart = it.sleepStart; same.sleepEnd = it.sleepEnd; }
+        if (it.reasons && it.reasons.length) same.reasons = HL.normReasons((same.reasons || []).concat(it.reasons));
         if (it.intensity === '심함') same.intensity = '심함';
         else if (it.intensity && !same.intensity) same.intensity = it.intensity;
       } else merged.push(it);

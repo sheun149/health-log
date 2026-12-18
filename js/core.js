@@ -185,6 +185,7 @@ window.HL = window.HL || {};
     { cat: 'hospital', words: ['산부인과'], name: '산부인과', tags: ['병원'] },
     { cat: 'hospital', words: ['내과'], name: '내과', tags: ['병원'] },
     { cat: 'hospital', words: ['소아과'], name: '소아과', tags: ['병원'] },
+    { cat: 'hospital', words: ['정형외과'], name: '정형외과', tags: ['병원'] },   /* v29 — 방문 이유 예시(정형외과 목 찝힘) */
     { cat: 'hospital', words: ['병원', '진료', '검진'], name: '병원', tags: ['병원'] }
   ];
 
@@ -194,6 +195,8 @@ window.HL = window.HL || {};
   HL.CAFFEINE_PRESET = ['아메리카노', '디카페인 라떼', '녹차'];
   HL.MED_PRESET = ['소청룡탕', '쌍화탕', '약'];
   HL.HOSPITAL_PRESET = ['한의원', '이비인후과', '산부인과', '내과', '병원'];
+  /* v29 — 병원 '방문 이유' 기본 칩 (실제로 기록한 이유가 더 자주 쓰는 순으로 앞에 온다) */
+  HL.REASON_PRESET = ['목 찝힘', '목 이물감', '알레르기 비염', '어깨 결림', '허리 통증'];
   HL.WEIGHT_PRESET = ['체중', '인바디'];
   HL.SLEEP_PRESET = ['수면'];
 
@@ -257,6 +260,58 @@ window.HL = window.HL || {};
     if (/외식/.test(t)) out.push('외식');
     if (/야식|밤|자기 전|늦게/.test(t)) out.push('야식');
     if (!out.length) out.push('식사');
+    return out;
+  };
+
+  /* ---------------- v29 — 병원 '방문 이유'(reasons) 도우미 -------------
+     병원 기록에 e.reasons: string[] 로 남긴다(예: ["목 찝힘", "등근육 부족"]).
+     예전 기록처럼 reasons가 없어도 오류 없이 빈 배열을 돌려준다(하위 호환).
+     같은 말은 공백을 지운 열쇠(learnKey)로 묶어 '목 찝힘'·'목찝힘'을 같은 이유로 본다. */
+  HL.REASON_MAX = 12;
+  HL.normReasons = function (list) {
+    const out = [], seen = {};
+    (Array.isArray(list) ? list : []).forEach(r => {
+      if (r == null) return;
+      const s = String(r).replace(/\s+/g, ' ').trim().slice(0, 24);
+      if (!s) return;
+      const k = HL.learnKey(s);
+      if (!k || seen[k]) return;
+      seen[k] = 1; out.push(s);
+    });
+    return out.slice(0, HL.REASON_MAX);
+  };
+  HL.reasonsOf = function (e) {
+    if (!e || e.cat !== 'hospital' || !Array.isArray(e.reasons)) return [];
+    return HL.normReasons(e.reasons);
+  };
+  /* 내가 기록한 방문 이유별 횟수·최근 날짜 */
+  HL.reasonCounts = function () {
+    const map = {};
+    (HL.state.entries || []).forEach(e => {
+      if (!e || e.cat !== 'hospital') return;
+      HL.reasonsOf(e).forEach(r => {
+        const k = HL.learnKey(r);
+        if (!k) return;
+        if (!map[k]) map[k] = { key: k, name: r, n: 0, last: '' };
+        map[k].n++;
+        const d = String(e.date || '') + (e.time || '');
+        if (d > map[k].last) map[k].last = d;
+      });
+    });
+    return map;
+  };
+  /* 자주 쓰는 방문 이유 칩 순서 — 내가 기록한 이유를 횟수 내림차순(같으면 최근 순), 그 뒤에 기본 이유 */
+  HL.reasonPresetOrder = function () {
+    const m = HL.reasonCounts();
+    const used = Object.keys(m).map(k => m[k])
+      .sort((a, b) => b.n - a.n || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0))
+      .map(it => it.name);
+    const seen = {}, out = [];
+    used.concat(HL.REASON_PRESET || []).forEach(n => {
+      const k = HL.learnKey(n);
+      if (!k || seen[k]) return;
+      seen[k] = 1; out.push(n);
+    });
     return out;
   };
 
@@ -735,6 +790,13 @@ window.HL = window.HL || {};
         if (e.condScore !== HL.COND_SCORE[lv]) { e.condScore = HL.COND_SCORE[lv]; changed = true; }
       }
     });
+    /* v29 — 병원 기록의 방문 이유(reasons)를 문자열 배열로 정리 (예전 기록은 없어도 그대로) */
+    (s.entries || []).forEach(e => {
+      if (!e || e.cat !== 'hospital' || e.reasons == null) return;
+      const before = JSON.stringify(e.reasons);
+      const rs = HL.normReasons(e.reasons);
+      if (before !== JSON.stringify(rs)) { e.reasons = rs; changed = true; }
+    });
     if (typeof s.v !== 'number' || s.v < 2) { s.v = 2; changed = true; }
     return changed;
   };
@@ -804,7 +866,7 @@ window.HL = window.HL || {};
       [-36, '22:40', 'food', '떡볶이', '야식', { tags: ['야식', '밀가루', '매운맛'] }],
       [-34, '15:00', 'symptom', '유독 피로', '오후부터 기운 없음', { tags: ['피로', '기력'], intensity: '보통' }],
       [-32, '10:20', 'symptom', '콧물', '맑은 콧물', { tags: ['콧물', '비염'], intensity: '보통' }],
-      [-32, '11:30', 'hospital', '이비인후과', '비염약 3일분', { tags: ['병원', '비염'], rx: '코 점막 부종 · 비염약 3일분', cost: 12000 }],
+      [-32, '11:30', 'hospital', '이비인후과', '비염약 3일분', { tags: ['병원', '비염'], rx: '코 점막 부종 · 비염약 3일분', cost: 12000, reasons: ['알레르기 비염'] }],
       [-30, '15:30', 'symptom', '졸림', '낮잠 2시간', { tags: ['졸림', '과다수면'], intensity: '보통' }],
       [-27, '22:40', 'food', '떡볶이', '야식', { tags: ['야식', '밀가루', '매운맛'] }],
       [-26, '09:20', 'symptom', '눈 가려움', '눈을 자꾸 비빔', { tags: ['눈가려움', '알레르기'], intensity: '보통' }],
@@ -842,7 +904,7 @@ window.HL = window.HL || {};
       [-9, '09:20', 'bp', '', '', { sys: 124, dia: 80, pulse: 76 }],
 
       [-9, '09:40', 'symptom', '콧물', '맑은 콧물', { tags: ['콧물', '비염'], intensity: '보통' }],
-      [-9, '11:00', 'hospital', '이비인후과', '코 점막 부종 · 비염 소견', { tags: ['병원', '비염'], rx: '비염약 3일분 · 코 세척', cost: 14500 }],
+      [-9, '11:00', 'hospital', '이비인후과', '코 점막 부종 · 비염 소견', { tags: ['병원', '비염'], rx: '비염약 3일분 · 코 세척', cost: 14500, reasons: ['목 이물감', '알레르기 비염'] }],
       [-8, '02:30', 'symptom', '불면', '새벽 2시 넘어 잠', { tags: ['불면', '수면'], intensity: '보통' }],
       [-8, '07:30', 'sleep', '수면', '6시간', { tags: ['수면'] }],
       [-8, '15:00', 'exercise', '산책', '30분', { tags: ['운동', '야외'], intensity: '약함' }],
@@ -850,7 +912,7 @@ window.HL = window.HL || {};
       [-7, '10:00', 'bp', '', '', { sys: 120, dia: 78, pulse: 74 }],
       [-6, '07:05', 'sleep', '수면', '7시간 10분', { tags: ['수면'], quality: '좋음' }],
 
-      [-7, '10:30', 'hospital', '한의원', '소청룡탕 7일분 처방', { tags: ['병원', '한약'], rx: '소청룡탕 7일분', cost: 38000, next: HL.addDays(T, 7) }],
+      [-7, '10:30', 'hospital', '한의원', '소청룡탕 7일분 처방', { tags: ['병원', '한약'], rx: '소청룡탕 7일분', cost: 38000, next: HL.addDays(T, 7), reasons: ['목 찝힘', '등근육 부족'] }],
       [-6, '08:10', 'med', '소청룡탕', '1일째', { tags: ['한약'] }],
       [-6, '19:30', 'exercise', '순환운동', '25분', { tags: ['운동', '유산소'], intensity: '보통' }],
       [-5, '07:10', 'sleep', '수면', '5시간 40분', { tags: ['수면'] }],
@@ -910,6 +972,7 @@ window.HL = window.HL || {};
       if (r[5] && r[5].rx) e.rx = r[5].rx;
       if (r[5] && r[5].cost) e.cost = r[5].cost;
       if (r[5] && r[5].next) e.next = r[5].next;
+      if (r[5] && Array.isArray(r[5].reasons)) e.reasons = r[5].reasons.slice();
       return e;
     });
 

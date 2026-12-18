@@ -721,7 +721,8 @@
     const mSeries = monthSeries(days);
     const sSeries = seasonSeries(days);
     const rows = list.slice().reverse().map(e => {
-      const bits = [e.detail, e.rx, e.cost ? Number(e.cost).toLocaleString('ko-KR') + '원' : '', e.memo].filter(Boolean);
+      const rs = HL.reasonsOf(e);
+      const bits = (rs.length ? [rs.join(' · ')] : []).concat([e.detail, e.rx, e.cost ? Number(e.cost).toLocaleString('ko-KR') + '원' : '', e.memo]).filter(Boolean);
       return '<div class="dlrow">' +
         '<div class="dl-when"><b>' + HL.md(e.date) + '</b> ' + esc(e.time || '') + '</div>' +
         '<div class="dl-what"><div class="nm">' + esc(e.name) + '</div>' +
@@ -752,7 +753,8 @@
     const q = (HL.state.hq || '').trim();
     const filtered = !q ? hs : hs.filter(e => {
       const symThatDay = entries().filter(x => x.date === e.date && x.cat === 'symptom').map(x => x.name + ' ' + (x.tags || []).join(' ')).join(' ');
-      const hay = [e.name, e.rx, e.memo, symThatDay].join(' ');
+      /* v29 — 방문 이유(reasons)로도 찾힌다 */
+      const hay = [e.name, HL.reasonsOf(e).join(' '), e.rx, e.memo, symThatDay].join(' ');
       return hay.toLowerCase().indexOf(q.toLowerCase()) !== -1;
     });
     const nexts = hs.filter(e => e.next && e.next >= HL.today()).sort((a, b) => a.next < b.next ? -1 : 1);
@@ -767,10 +769,13 @@
       if (e.next) pills.push('다음 ' + HL.md(e.next));
       if (syms.length) syms.slice(0, 2).forEach(s => pills.push(s.name));
       if (syms.length > 2) pills.push('+' + (syms.length - 2));
-      /* v18 — 행을 누르면 그 방문의 처방·메모·그날 컨디션을 보는 상세 시트가 열린다 */
+      /* v18 — 행을 누르면 그 방문의 처방·메모·그날 컨디션을 보는 상세 시트가 열린다
+         v29 — 병원명 옆에 방문 이유를 파란 태그 칩으로(2안) */
+      const rs = HL.reasonsOf(e);
       return '<button class="hitem" type="button" data-hosp-id="' + esc(e.id) + '">' +
         '<div class="hd">' + e.date.replace(/-/g, '.') + ' ' + HL.dowShort(e.date) + (e.time ? ' · ' + esc(e.time) : '') + '</div>' +
-        '<div class="hn"><b>' + esc(e.name) + '</b>' +
+        '<div class="hn' + (rs.length ? ' tags' : '') + '"><b>' + esc(e.name) + '</b>' +
+        rs.map(r => '<span class="rtag">' + esc(r) + '</span>').join('') +
         '<svg class="hchev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></div>' +
         (e.rx ? '<div class="hx">' + esc(e.rx) + '</div>' : '') +
         (e.memo ? '<div class="hm">' + esc(e.memo) + '</div>' : '') +
@@ -783,7 +788,7 @@
       nextHtml +
       '<label class="hosp-search">' +
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.6" cy="10.6" r="6.1"/><path d="M15.2 15.2 20.5 20.5"/></svg>' +
-      '<input id="hospQ" type="search" placeholder="병원명 · 증상 · 처방으로 찾기" value="' + esc(q) + '" autocomplete="off" />' +
+      '<input id="hospQ" type="search" placeholder="방문 이유 · 병원명으로 찾기" value="' + esc(q) + '" autocomplete="off" />' +
       '</label>' +
       '<div class="htl" id="hospList">' + (items || '<div class="pat-empty" style="padding:6px 0 12px">' + (q ? '찾는 기록이 없어요' : '병원 기록을 남기면 여기에 모여요') + '</div>') + '</div>';
   }
@@ -843,6 +848,7 @@
   function hospDetailHtml(e) {
     const same = hospSame(e);
     const syms = same.filter(x => x.cat === 'symptom');
+    const reas = HL.reasonsOf(e);
     const fact = (label, val, sub) =>
       '<div class="hs-fact"><span>' + label + '</span><b>' + (val || '-') + (sub ? '<em>' + esc(sub) + '</em>' : '') + '</b></div>';
 
@@ -856,7 +862,12 @@
         '</button>';
     }).join('');
 
-    return '<div class="iv-sec" style="margin-top:4px"><div class="hs-facts">' +
+    return '<div class="iv-sec" style="margin-top:4px"><div class="iv-sh"><span>방문 이유</span>' +
+        (reas.length ? '<em>' + reas.length + '개</em>' : '') + '</div>' +
+        (reas.length ? '<div class="hs-reasons">' + reas.map(r => '<span class="rtag">' + esc(r) + '</span>').join('') + '</div>'
+          : '<div class="hs-text empty">기록한 방문 이유가 없어요 · 수정에서 남길 수 있어요</div>') +
+      '</div>' +
+      '<div class="iv-sec" style="margin-top:4px"><div class="hs-facts">' +
         fact('진료비', e.cost ? Number(e.cost).toLocaleString('ko-KR') + '원' : '') +
         fact('다음 진료', e.next ? HL.md(e.next) + ' (' + HL.dowShort(e.next) + ')' : '', e.next ? hospDDay(e.next) : '') +
       '</div></div>' +
