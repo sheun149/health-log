@@ -347,6 +347,23 @@
   /* 한 조각 안에 들어 있는 사전 항목을 모두 찾는다.
      긴 말을 먼저 차지시키고('디카페인 라떼' > '디카페인' > '라떼'), 이미 차지된 구간과
      겹치는 후보는 버린다 → 같은 말이 두 항목으로 중복되지 않는다. */
+  /* v26 — 학습한 말을 정규식으로 미리 만들어 둔다(매번 다시 만들지 않게).
+     학습 목록이 바뀌면(서명이 달라지면) 다시 만든다. */
+  let learnedCache = null, learnedSig = '';
+  function learnedMatchers() {
+    const list = (HL.learnedList ? HL.learnedList() : [])
+      .filter(it => HL.LEARN_CATS.indexOf(it.cat) !== -1 && String(it.name || '').replace(/\s+/g, '').length >= 2);
+    const sig = list.map(it => it.name + '|' + it.cat).join(',');
+    if (learnedCache && sig === learnedSig) return learnedCache;
+    learnedSig = sig;
+    learnedCache = list.map(it => {
+      const chars = String(it.name || '').replace(/\s+/g, '');
+      const pat = chars.split('').map(c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*');
+      return { re: new RegExp(pat, 'gi'), cat: it.cat, name: it.name, tags: [(HL.CAT[it.cat] || {}).short || ''] };
+    });
+    return learnedCache;
+  }
+
   function dictHits(t) {
     const cands = [];
     HL.DICT.forEach(d => {
@@ -361,17 +378,14 @@
     });
     /* v26 — 내가 등록해 둔 말 (시트에서 운동으로 저장한 '엉덩이 운동' 같은 말).
        사전과 겹치면 내 쪽을 믿는다(pri). 공백은 어디에 있든 상관없이 같은 말로 본다. */
-    (HL.learnedList ? HL.learnedList() : []).forEach(it => {
-      if (HL.LEARN_CATS.indexOf(it.cat) === -1) return;
-      const chars = String(it.name || '').replace(/\s+/g, '');
-      if (chars.length < 2) return;
-      const pat = chars.split('').map(c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*');
-      const re = new RegExp(pat, 'gi');
+    learnedMatchers().forEach(L => {
+      const re = L.re;
+      re.lastIndex = 0;
       let m;
       while ((m = re.exec(t)) !== null) {
         if (!m[0]) { re.lastIndex++; continue; }
         cands.push({
-          d: { cat: it.cat, name: it.name, learned: true, tags: [(HL.CAT[it.cat] || {}).short || ''] , words: [it.name] },
+          d: { cat: L.cat, name: L.name, learned: true, tags: L.tags, words: [L.name] },
           len: m[0].length, pri: 1, start: m.index, end: m.index + m[0].length
         });
       }
