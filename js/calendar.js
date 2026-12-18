@@ -47,18 +47,46 @@
   };
 
   /* ---------- 달력 띠 ---------- */
-  /* v28 — 식사·야식 띠에는 고른 종류(외식·야식)가 보이게.
-     좁은 달력 칸에 들어가야 해서 종류가 둘이면 종류만, 하나면 이름(4자까지)과 함께 보여 준다. */
+  /* v31 — 식사·야식 띠에는 음식 이름을 글이 몇 자든 항상 먼저 보여 주고,
+     고른 종류(식사·외식·야식)를 뒤에 붙인다. 칸이 좁으면 CSS 말줄임(ellipsis)이 뒤쪽을 자른다. */
   function foodBandText(e) {
     const name = e.name || '식사';
     const extra = HL.foodTagsOf(e).filter(t => name.indexOf(t) === -1);
     if (!extra.length) return name;
-    if (extra.length >= 2) return extra.join('·');
-    if (Array.from(name).length <= 4) return name + '·' + extra[0];
-    return extra[0];
+    return name + '·' + extra.join('·');
   }
   function condBandText(e) {
     return '컨디션 ' + (HL.condOf(e) || '보통');
+  }
+  /* v31 — 같은 날 같은 카테고리에서 표시 문구가 똑같은 기록이 여러 번이면
+     달력 띠에서는 한 줄로 합쳐 `순환운동 ×2`처럼 반복 횟수를 붙인다(첫 등장 자리에).
+     이름 기반 항목에서만 합치고 혈압·수면·체중·컨디션처럼 값이 다른 띠는 합치지 않는다. */
+  const REPEAT_CATS = { exercise: 1, symptom: 1, food: 1, caffeine: 1, med: 1, memo: 1 };
+  function bandNameOf(e) { return e.name || HL.entryLabel(e); }
+  function countBands(list, cat, text) {
+    return list.filter(e => e.cat === cat && (cat === 'food' ? foodBandText(e) : bandNameOf(e)) === text).length;
+  }
+  function repBand(base, text, n) {
+    const b = Object.assign({}, base, { text: text + (n > 1 ? ' ×' + n : '') });
+    if (n > 1) b.rep = n;
+    return b;
+  }
+  function mergeRepeatedBands(bands) {
+    const count = {}, seen = {};
+    bands.forEach(b => {
+      if (!REPEAT_CATS[b.cat] || b.num) return;
+      const k = b.cat + '\u0001' + b.text;
+      count[k] = (count[k] || 0) + 1;
+    });
+    const out = [];
+    bands.forEach(b => {
+      if (!REPEAT_CATS[b.cat] || b.num) { out.push(b); return; }
+      const k = b.cat + '\u0001' + b.text;
+      if (seen[k]) return;
+      seen[k] = true;
+      out.push(count[k] > 1 ? Object.assign({}, b, { text: b.text + ' ×' + count[k], rep: count[k] }) : b);
+    });
+    return out;
   }
   function bandOf(e) {
     if (e.cat === 'bp') return { cat: 'bp', text: (e.sys || '') + '/' + (e.dia || ''), num: true };
@@ -92,7 +120,7 @@
       out.push({ ord: HL.BAND_ORDER.indexOf('med') - 0.5, t: '', b: { cat: 'med', text: '영양제 ' + sc.done + '/' + sc.total, num: true } });
     }
     out.sort((a, b) => (a.ord !== b.ord ? a.ord - b.ord : (a.t < b.t ? -1 : a.t > b.t ? 1 : 0)));
-    return out.map(x => x.b);
+    return mergeRepeatedBands(out.map(x => x.b));
   };
 
   HL.dayBands = function (date) {
@@ -114,19 +142,19 @@
     const cond = list.filter(e => e.cat === 'condition').slice(-1)[0];
     if (cond) out.push({ cat: 'condition', text: condBandText(cond), cond: true });
     const sym = list.filter(e => e.cat === 'symptom' && e.name !== '수면');
-    if (sym.length) out.push({ cat: 'symptom', text: sym[0].name });
+    if (sym.length) { const t = bandNameOf(sym[0]); out.push(repBand({ cat: 'symptom' }, t, countBands(sym, 'symptom', t))); }
     const ex = list.filter(e => e.cat === 'exercise')[0];
-    if (ex) out.push({ cat: 'exercise', text: ex.name });
+    if (ex) { const t = bandNameOf(ex); out.push(repBand({ cat: 'exercise' }, t, countBands(list, 'exercise', t))); }
     const food = list.filter(e => e.cat === 'food')[0];
-    if (food) out.push({ cat: 'food', text: foodBandText(food), food: true });
+    if (food) { const t = foodBandText(food); out.push(repBand({ cat: 'food', food: true }, t, countBands(list, 'food', t))); }
     const caf = list.filter(e => e.cat === 'caffeine')[0];
-    if (caf) out.push({ cat: 'caffeine', text: caf.name });
+    if (caf) { const t = bandNameOf(caf); out.push(repBand({ cat: 'caffeine' }, t, countBands(list, 'caffeine', t))); }
     const sc = HL.suppCount(date);
     if (sc.total && sc.done > 0 && passFilter({ cat: 'med' })) out.push({ cat: 'med', text: '영양제 ' + sc.done + '/' + sc.total, num: true });
     const meds = list.filter(e => e.cat === 'med');
-    if (meds.length) out.push({ cat: 'med', text: meds[0].name });
+    if (meds.length) { const t = bandNameOf(meds[0]); out.push(repBand({ cat: 'med' }, t, countBands(list, 'med', t))); }
     const memo = list.filter(e => e.cat === 'memo')[0];
-    if (memo) out.push({ cat: 'memo', text: memo.name });
+    if (memo) { const t = bandNameOf(memo); out.push(repBand({ cat: 'memo' }, t, countBands(list, 'memo', t))); }
     const wt = list.filter(e => e.cat === 'weight').slice(-1)[0];
     if (wt) out.push({ cat: 'weight', text: HL.weightBand(wt), num: true });
     const bp = list.filter(e => e.cat === 'bp').slice(-1)[0];
@@ -224,7 +252,7 @@
         '<span class="dnum">' + d.getDate() + '</span>' +
         (shown.length ? '<span class="bands">' + shown.map(b => {
           const c = HL.CAT[b.cat];
-          return '<span class="b' + (b.num ? ' num' : '') + (b.sub ? (b.one ? ' one3' : ' two') : '') + (b.night ? ' night' : '') + (b.cond ? ' cond' : '') + (b.food ? ' foodx' : '') +
+          return '<span class="b' + (b.num ? ' num' : '') + (b.sub ? (b.one ? ' one3' : ' two') : '') + (b.night ? ' night' : '') + (b.cond ? ' cond' : '') + (b.food ? ' foodx' : '') + (b.rep ? ' rep' : '') +
             '" style="--t:' + c.tint + ';--d:' + c.deep + '">' +
             (b.sub ? '<b>' + esc(b.text) + '</b><i>' + esc(b.sub) + '</i>' : esc(b.text)) + '</span>';
         }).join('') + '</span>' : '') +

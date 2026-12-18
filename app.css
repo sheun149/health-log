@@ -1611,9 +1611,12 @@ input, textarea, select { font-size: 16px !important; touch-action: manipulation
 button, a, input, textarea, select { touch-action: manipulation; }
 html, body { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 
-/* 달력 칸 띠 — 식사·야식은 종류(외식·야식)까지 한 줄에 들어가게 살짝 조인다 */
+/* 달력 칸 띠 — 식사·야식은 종류(외식·야식)까지 한 줄에 들어가게 살짝 조인다.
+   v31 — 같은 기록 반복은 `순환운동 ×2`처럼 한 줄로 합쳐 보여 주므로 살짝 조인다. */
 .bands .b.foodx { letter-spacing: -.055em; }
-@media (max-width: 372px) { .bands .b.foodx { letter-spacing: -.065em; font-size: 7px; } }
+.bands .b.rep { letter-spacing: -.055em; }
+@media (max-width: 372px) { .bands .b.foodx { letter-spacing: -.065em; font-size: 7px; }
+  .bands .b.rep { letter-spacing: -.065em; font-size: 7px; } }
 
 /* =========================================================
    바디체크 v29 — 병원 '방문 이유' 2안(태그 칩 분리형)
