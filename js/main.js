@@ -131,6 +131,9 @@
       if (item) { HL.toggleSuppItem(HL.state.selected, item.getAttribute('data-supp')); return; }
       const del = ev.target.closest('[data-del]');
       if (del) { ev.stopPropagation(); HL.removeEntry(del.getAttribute('data-del')); return; }
+      /* v28 — 하루 카드 컨디션 5단계 칩: 원탭으로 선택·변경 */
+      const cond = ev.target.closest('[data-cond]');
+      if (cond) { ev.stopPropagation(); HL.setDayCondition(HL.state.selected, cond.getAttribute('data-cond')); return; }
       const row = ev.target.closest('[data-id]');
       if (row) HL.openEntry({ id: row.getAttribute('data-id') });
     });
@@ -318,6 +321,8 @@
     parse: t => HL.parseLine(t),
     openItem: HL.openItem,
     closeItem: HL.closeItem,
+    setDayCondition: (k, lv) => HL.setDayCondition(k, lv),
+    condDayEntry: k => HL.condDayEntry(k),
     setView: HL.setView,
     setPatTab: t => HL.setPatTab(t),
     calFilter: () => HL.calFilter(),
@@ -352,6 +357,7 @@
     whStatus: () => HL.whStatusText(),
     hasAnyRecord: () => hasAnyRecord(),
     snapshotSafety: s => HL.snapshotSafety(s),
+    foodTagsOf: e => HL.foodTagsOf(e),
     restoreSafety: () => HL.restoreSafety()
   };
 })(window.HL);

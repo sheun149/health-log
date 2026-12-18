@@ -47,6 +47,19 @@
   };
 
   /* ---------- 달력 띠 ---------- */
+  /* v28 — 식사·야식 띠에는 고른 종류(외식·야식)가 보이게.
+     좁은 달력 칸에 들어가야 해서 종류가 둘이면 종류만, 하나면 이름(4자까지)과 함께 보여 준다. */
+  function foodBandText(e) {
+    const name = e.name || '식사';
+    const extra = HL.foodTagsOf(e).filter(t => name.indexOf(t) === -1);
+    if (!extra.length) return name;
+    if (extra.length >= 2) return extra.join('·');
+    if (Array.from(name).length <= 4) return name + '·' + extra[0];
+    return extra[0];
+  }
+  function condBandText(e) {
+    return '컨디션 ' + (HL.condOf(e) || '보통');
+  }
   function bandOf(e) {
     if (e.cat === 'bp') return { cat: 'bp', text: (e.sys || '') + '/' + (e.dia || ''), num: true };
     if (e.cat === 'weight') return { cat: 'weight', text: HL.weightBand(e), num: true };
@@ -54,6 +67,8 @@
       const p = HL.sleepBandParts(e);
       return { cat: 'sleep', text: p.text, sub: p.sub, one: !!p.one, num: true };
     }
+    if (e.cat === 'condition') return { cat: 'condition', text: condBandText(e), cond: true };
+    if (e.cat === 'food') return { cat: 'food', text: foodBandText(e), food: true };
     return { cat: e.cat, text: e.name || HL.entryLabel(e) };
   }
   /* v19 — 잠든 날짜에만 보여 주는 취침 띠 (기록 자체는 기상일에 하나) */
@@ -93,27 +108,29 @@
       HL.sleepStartsOn(date).forEach(e => sb.push(sleepStartBand(e)));
       out.push.apply(out, sb.slice(0, 2));   /* 하루 수면 띠는 기상·취침 2줄까지 */
     }
-    const bp = list.filter(e => e.cat === 'bp').slice(-1)[0];
-    if (bp) out.push({ cat: 'bp', text: bp.sys + '/' + bp.dia, num: true });
-    const sym = list.filter(e => e.cat === 'symptom' && e.name !== '수면');
-    if (sym.length) out.push({ cat: 'symptom', text: sym[0].name });
-    const sc = HL.suppCount(date);
-    if (sc.total && sc.done > 0 && passFilter({ cat: 'med' })) out.push({ cat: 'med', text: '영양제 ' + sc.done + '/' + sc.total, num: true });
+    /* v28 — 수현님이 지정한 순서: 수면 → 병원 → 컨디션 → 증상 → 운동 → 식사 → 카페인 → (약·메모) → 체중 → 혈압 */
     const hosp = list.filter(e => e.cat === 'hospital')[0];
     if (hosp) out.push({ cat: 'hospital', text: hosp.name });
-    const meds = list.filter(e => e.cat === 'med');
-    if (meds.length) out.push({ cat: 'med', text: meds[0].name });
-    const food = list.filter(e => e.cat === 'food')[0];
-    if (food) out.push({ cat: 'food', text: food.name });
-    const caf = list.filter(e => e.cat === 'caffeine')[0];
-    if (caf) out.push({ cat: 'caffeine', text: caf.name });
+    const cond = list.filter(e => e.cat === 'condition').slice(-1)[0];
+    if (cond) out.push({ cat: 'condition', text: condBandText(cond), cond: true });
+    const sym = list.filter(e => e.cat === 'symptom' && e.name !== '수면');
+    if (sym.length) out.push({ cat: 'symptom', text: sym[0].name });
     const ex = list.filter(e => e.cat === 'exercise')[0];
     if (ex) out.push({ cat: 'exercise', text: ex.name });
+    const food = list.filter(e => e.cat === 'food')[0];
+    if (food) out.push({ cat: 'food', text: foodBandText(food), food: true });
+    const caf = list.filter(e => e.cat === 'caffeine')[0];
+    if (caf) out.push({ cat: 'caffeine', text: caf.name });
+    const sc = HL.suppCount(date);
+    if (sc.total && sc.done > 0 && passFilter({ cat: 'med' })) out.push({ cat: 'med', text: '영양제 ' + sc.done + '/' + sc.total, num: true });
+    const meds = list.filter(e => e.cat === 'med');
+    if (meds.length) out.push({ cat: 'med', text: meds[0].name });
     const memo = list.filter(e => e.cat === 'memo')[0];
     if (memo) out.push({ cat: 'memo', text: memo.name });
-    /* v27 — 체중 띠는 달력 칸 맨 아래로 */
     const wt = list.filter(e => e.cat === 'weight').slice(-1)[0];
     if (wt) out.push({ cat: 'weight', text: HL.weightBand(wt), num: true });
+    const bp = list.filter(e => e.cat === 'bp').slice(-1)[0];
+    if (bp) out.push({ cat: 'bp', text: bp.sys + '/' + bp.dia, num: true });
     return out;
   };
 
@@ -139,7 +156,7 @@
   };
 
   /* ---------- 필터 칩 줄 + 전체 보기 토글 ---------- */
-  const CHIP_LIST = ['all', 'symptom', 'bp', 'sleep', 'exercise', 'weight', 'med', 'hospital', 'food', 'caffeine', 'memo'];
+  const CHIP_LIST = ['all', 'sleep', 'hospital', 'condition', 'symptom', 'exercise', 'food', 'caffeine', 'weight', 'bp', 'med', 'memo'];
   const ICON_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
   const ICON_DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 
@@ -207,7 +224,7 @@
         '<span class="dnum">' + d.getDate() + '</span>' +
         (shown.length ? '<span class="bands">' + shown.map(b => {
           const c = HL.CAT[b.cat];
-          return '<span class="b' + (b.num ? ' num' : '') + (b.sub ? (b.one ? ' one3' : ' two') : '') + (b.night ? ' night' : '') +
+          return '<span class="b' + (b.num ? ' num' : '') + (b.sub ? (b.one ? ' one3' : ' two') : '') + (b.night ? ' night' : '') + (b.cond ? ' cond' : '') + (b.food ? ' foodx' : '') +
             '" style="--t:' + c.tint + ';--d:' + c.deep + '">' +
             (b.sub ? '<b>' + esc(b.text) + '</b><i>' + esc(b.sub) + '</i>' : esc(b.text)) + '</span>';
         }).join('') + '</span>' : '') +
@@ -250,7 +267,7 @@
         '<span style="--c:' + HL.CAT.hospital.color + '"><i></i>병원 <b>' + hospN + '회</b></span>';
     }
 
-    const order = ['bp', 'weight', 'sleep', 'symptom', 'exercise', 'food', 'caffeine', 'med', 'hospital', 'memo'];
+    const order = ['sleep', 'hospital', 'condition', 'symptom', 'exercise', 'food', 'caffeine', 'weight', 'bp', 'med', 'memo'];
     $('#legend').innerHTML = order.map(c =>
       '<span style="--c:' + HL.CAT[c].color + '"><i style="background:' + HL.CAT[c].color + '"></i>' + HL.CAT[c].label + '</span>'
     ).join('') + '<span class="lg-period"><i></i>생리</span>';
@@ -382,8 +399,57 @@
     return list.slice().sort((a, b) => (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0);
   }
 
-  /* v26 — 체중은 하루 카드 맨 아래로 (생리 → 영양제 → 수면 → 혈압 → 증상 → … → 체중) */
-  const ROW_ORDER = ['bp', 'symptom', 'med', 'hospital', 'food', 'caffeine', 'exercise', 'memo', 'weight'];
+  /* v28 — 하루 카드 순서: 생리 → 영양제 → 수면 → 병원 → 컨디션 → 증상 → 운동 → 식사 → 카페인 → 약 → 메모 → 체중 → 혈압
+     (수면 줄은 아래에서 따로 먼저 그리고, 컨디션 줄은 기록이 없어도 보이도록 따로 그린다) */
+  const ROW_ORDER = ['hospital', 'condition', 'symptom', 'exercise', 'food', 'caffeine', 'med', 'memo', 'weight', 'bp'];
+
+  /* v28 — 컨디션 2안: 5단계 상태 칩 한 줄 · 기록이 없어도 보이고 누르면 바로 남는다 */
+  function condRowHtml(k) {
+    const e = HL.condDayEntry(k);
+    const lv = e ? HL.condOf(e) : '';
+    const seg = '<div class="cseg5" role="group" aria-label="컨디션 단계">' +
+      HL.COND_LEVELS.map(L => '<button type="button" class="cseg-b' + (lv === L.label ? ' on' : '') + '" data-cond="' + L.label + '" aria-pressed="' + (lv === L.label ? 'true' : 'false') + '">' + L.label + '</button>').join('') +
+      '</div>';
+    const tail = e ? '<i class="ctime">' + esc(e.time || '') + '</i>' +
+      '<button class="cx" type="button" data-del="' + e.id + '" aria-label="컨디션 기록 삭제">' + X_SVG + '</button>' : '';
+    return '<div class="orow cond-row" style="--c:' + HL.CAT.condition.color + '">' +
+      '<span class="olab"><i class="dt"></i>' + esc(HL.CAT.condition.short) + '</span>' +
+      '<div class="obtns">' + seg + tail + '</div></div>';
+  }
+
+  function withRo(word) {
+    const s = String(word || '');
+    if (!s) return s;
+    const ch = s.charCodeAt(s.length - 1);
+    const batchim = ch >= 0xAC00 && ch <= 0xD7A3 && ((ch - 0xAC00) % 28) !== 0;
+    return s + (batchim ? '으로' : '로');
+  }
+
+  HL.setDayCondition = function (k, level) {
+    if (HL.COND_SCORE[level] == null) return null;
+    k = k || HL.state.selected || HL.today();
+    let e = HL.condDayEntry(k);
+    const isNew = !e;
+    if (e) {
+      e.cond = level; e.condScore = HL.COND_SCORE[level]; e.name = level;
+      e.tags = ['컨디션', level];
+    } else {
+      e = {
+        id: HL.uid('e'), date: k, time: HL.nowTime(), cat: 'condition', name: level,
+        cond: level, condScore: HL.COND_SCORE[level], tags: ['컨디션', level],
+        detail: '', intensity: '', src: 'day', memo: ''
+      };
+      HL.state.entries.push(e);
+    }
+    HL.state.newIds = [e.id];
+    HL.save(true);
+    HL.renderCalendar();
+    HL.renderDay();
+    if (HL.renderPatterns) HL.renderPatterns();
+    HL.toast(isNew ? '컨디션 ' + withRo(level) + ' 기록했어요' : '컨디션을 ' + withRo(level) + ' 바꿨어요');
+    setTimeout(() => { HL.state.newIds = []; }, 2600);
+    return e;
+  };
 
   HL.renderDay = function () {
     const k = HL.state.selected;
@@ -413,8 +479,13 @@
     /* 3) 수면 — 기록이 있을 때만 (버튼 없음) */
     const sleeps = byTime(shown.filter(e => e.cat === 'sleep'));
     if (sleeps.length) rows.push(rowHtml('sleep', '수면', sleeps.map(e => sleepChips(e, k)).join('')));
-    /* 4) 나머지 카테고리 — 기록이 있는 줄만 */
+    /* 4) 나머지 카테고리 — 순서대로. 컨디션 줄은 기록이 없어도 보인다 */
     ROW_ORDER.forEach(cat => {
+      if (cat === 'condition') {
+        const condOn = !flt.length || flt.indexOf('condition') !== -1;
+        if (condOn) rows.push(condRowHtml(k));
+        return;
+      }
       const its = byTime(shown.filter(e => e.cat === cat));
       if (!its.length) return;
       rows.push(rowHtml(cat, HL.CAT[cat].short, its.map(ochipHtml).join('')));
@@ -443,6 +514,9 @@
       /* v21 — 수면은 sleepChips가 두 칩으로 그린다 */
       main = HL.sleepLabel(e);
       if (e.quality) bits.push(e.quality);
+    } else if (e.cat === 'condition') {
+      main = HL.condOf(e) || '보통';
+      if (e.time) bits.push(e.time);
     } else if (e.cat === 'exercise') {
       main = shortText(e.part || e.name, 14);
       if (e.intensity) bits.push(e.intensity);

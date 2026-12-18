@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#FBFAF8" />
 <meta name="description" content="바디체크 — 혈압·체중·인바디·수면·증상·컨디션·생리 주기·병원 기록과 건강검진 연도별 비교" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="./app.css?v=27" />
+<link rel="stylesheet" href="./app.css?v=28" />
 </head>
 <body>
 <div class="app" id="app">
@@ -214,6 +214,17 @@
       <label class="fcol"><span class="flabel">날짜</span><input id="fDate" type="date" /></label>
       <label class="fcol"><span class="flabel">시간</span><input id="fTime" type="time" /></label>
     </div>
+    <div class="field" id="conditionField" hidden>
+      <label class="flabel">컨디션 <em class="flabel-em">하루 한 번</em></label>
+      <div class="cchips" id="fCond" role="group" aria-label="컨디션">
+        <button type="button" data-v="최상">최상</button>
+        <button type="button" data-v="좋음">좋음</button>
+        <button type="button" data-v="보통" class="is-on">보통</button>
+        <button type="button" data-v="저조">저조</button>
+        <button type="button" data-v="나쁨">나쁨</button>
+      </div>
+      <p class="fhint"><b>저조</b> = 조금 안 좋음 · <b>나쁨</b> = 아주 힘듦</p>
+    </div>
     <div class="field" id="nameField">
       <label class="fcol"><span class="flabel" id="fNameLabel">항목</span>
         <input id="fName" type="text" list="nameList" placeholder="예: 콧물" autocomplete="off" />
@@ -290,9 +301,10 @@
       <p class="set-note" style="margin:7px 0 0">생리 끝은 시작일에서 14일 안쪽 날짜에 넣을 수 있어요</p>
     </div>
     <div class="field" id="foodField">
-      <label class="flabel">때</label>
-      <div class="seg3" id="fFood">
+      <label class="flabel">때 <em class="flabel-em">여러 개 고를 수 있어요</em></label>
+      <div class="fkind" id="fFood" role="group" aria-label="식사 종류">
         <button type="button" data-v="식사">식사</button>
+        <button type="button" data-v="외식">외식</button>
         <button type="button" data-v="야식" class="is-on">야식</button>
       </div>
     </div>
@@ -566,16 +578,16 @@
 <div class="toast" id="toast" hidden></div>
 
 <noscript><p style="padding:24px;text-align:center;font-size:13px">이 앱은 자바스크립트가 필요해요.</p></noscript>
-<script src="./js/core.js?v=27"></script>
-<script src="./js/db.js?v=27"></script>
-<script src="./js/parse.js?v=27"></script>
-<script src="./js/calendar.js?v=27"></script>
-<script src="./js/patterns.js?v=27"></script>
-<script src="./js/issues.js?v=27"></script>
-<script src="./js/sheets.js?v=27"></script>
-<script src="./js/checkup.js?v=27"></script>
-<script src="./js/supp.js?v=27"></script>
-<script src="./js/wh.js?v=27"></script>
-<script src="./js/main.js?v=27"></script>
+<script src="./js/core.js?v=28"></script>
+<script src="./js/db.js?v=28"></script>
+<script src="./js/parse.js?v=28"></script>
+<script src="./js/calendar.js?v=28"></script>
+<script src="./js/patterns.js?v=28"></script>
+<script src="./js/issues.js?v=28"></script>
+<script src="./js/sheets.js?v=28"></script>
+<script src="./js/checkup.js?v=28"></script>
+<script src="./js/supp.js?v=28"></script>
+<script src="./js/wh.js?v=28"></script>
+<script src="./js/main.js?v=28"></script>
 </body>
 </html>

@@ -1542,3 +1542,75 @@ a { color: inherit; }
 
 /* v21 — 생리 기록 시트: 날짜 칸이 한 줄 전체 */
 .row2.solo { grid-template-columns: 1fr; }
+
+/* =========================================================
+   바디체크 v28 — 컨디션 2안(5단계) · 식사·야식 종류 · iOS 확대 방지
+   ========================================================= */
+:root { --c-condition: #0891B2; --t-condition: #E0F5FA; --d-condition: #0E6B84; }
+
+/* 하루 카드 — 컨디션 5단계 상태 칩 한 줄 */
+.day-rows .cseg5 {
+  flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px; background: #F3F1ED; border-radius: 9px; padding: 2px;
+}
+.day-rows .cseg5 button {
+  display: grid; place-items: center; height: 22px; padding: 0; border-radius: 7px;
+  font-size: 10px; font-weight: 700; color: #918D9A; letter-spacing: -.045em;
+  white-space: nowrap; overflow: hidden;
+}
+.day-rows .cseg5 button.on { background: #fff; color: #201E26; font-weight: 800; box-shadow: var(--shadow-sm); }
+.day-rows .ctime {
+  font-style: normal; font-size: 9px; font-weight: 700; color: #A9A6B0;
+  font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap;
+}
+.day-rows .cx {
+  width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center;
+  color: #C6C3CC; flex: 0 0 auto;
+}
+.day-rows .cx .ico { width: 6px; height: 6px; display: block; }
+.day-rows .cx:active { background: #F3F1F5; color: #8E8B96; }
+@media (max-width: 375px) {
+  .day-rows .cseg5 button { font-size: 9.4px; letter-spacing: -.055em; }
+  .day-rows .ctime { font-size: 8.4px; }
+  .day-rows .cx { width: 14px; height: 14px; }
+}
+@media (max-width: 348px) {
+  .day-rows .cseg5 button { font-size: 8.8px; }
+}
+
+/* 직접 추가 시트 — 컨디션 5단계 칩 · 안내 */
+.cchips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.cchips button {
+  height: 34px; border-radius: 9px; background: #fff; border: 1px solid #E2E0E6;
+  font-size: 11px; font-weight: 800; color: #57545F; letter-spacing: -.045em;
+  white-space: nowrap; overflow: hidden;
+}
+.cchips button.is-on { background: #ECEAEF; border-color: transparent; color: #201E26; }
+.fhint {
+  font-size: 9.5px; font-weight: 600; color: #B5B1BC; line-height: 1.55; margin-top: 7px;
+  letter-spacing: -.01em; word-break: keep-all;
+}
+.fhint b { font-weight: 800; color: #7A7670; }
+
+/* 직접 추가 시트 — 식사·야식 종류(식사 · 외식 · 야식, 여러 개 고를 수 있다) */
+.fkind { display: flex; gap: 6px; }
+.fkind button {
+  flex: 1 1 0; min-width: 0; height: 34px; border-radius: 9px; background: #fff;
+  border: 1px solid #E2E0E6; font-size: 11.5px; font-weight: 800; color: #57545F;
+  letter-spacing: -.03em; white-space: nowrap;
+}
+.fkind button.is-on { background: #FDF6E2; border-color: #E8BE4E; color: #8A680C; }
+
+/* 달력 칸 띠 — 컨디션은 글자가 길어 좁은 폭에서 살짝 조인다 */
+.bands .b.cond { letter-spacing: -.05em; }
+@media (max-width: 372px) { .bands .b.cond { letter-spacing: -.06em; font-size: 7.1px; } }
+
+/* v28 — iOS Safari가 입력칸에 포커스할 때 화면을 자동 확대하지 않게:
+   모든 입력 글자를 최소 16px로 고정하고, 더블탭·핀치 확대를 막는다. */
+input, textarea, select { font-size: 16px !important; touch-action: manipulation; }
+button, a, input, textarea, select { touch-action: manipulation; }
+html, body { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+
+/* 달력 칸 띠 — 식사·야식은 종류(외식·야식)까지 한 줄에 들어가게 살짝 조인다 */
+.bands .b.foodx { letter-spacing: -.055em; }
+@media (max-width: 372px) { .bands .b.foodx { letter-spacing: -.065em; font-size: 7px; } }

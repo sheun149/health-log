@@ -643,8 +643,22 @@
       });
       if (!hits.length) return;
 
+      /* v28 — 한 조각에 '외식'·'야식' 종류말과 음식 이름이 함께 있으면
+         따로 기록을 만들지 않고 음식 기록의 종류 태그로 붙인다.
+         ("외식 떡볶이" → 떡볶이 하나에 외식 · "외식 야식" → 한 건에 두 태그) */
+      const foodHitInfos = [];
+      hits.forEach((h, i) => { if (h.d.cat === 'food') foodHitInfos.push({ h: h, i: i, kind: HL.FOOD_KINDS.indexOf(h.d.name) !== -1 }); });
+      let foodKindTags = null;
+      if (foodHitInfos.length) {
+        const nonKind = foodHitInfos.filter(x => !x.kind);
+        foodKindTags = HL.foodKindsFromText(t);
+        if (nonKind.length) foodHitInfos.filter(x => x.kind).forEach(x => { hits[x.i].__drop = true; });
+        else foodHitInfos.slice(1).forEach(x => { hits[x.i].__drop = true; });
+      }
+
       res.matched = true;
       hits.forEach((h, hi) => {
+        if (h.__drop) return;
         const win = ctxOf(t, hits, hi);
         const hit = h.d;
         if (hit.cat === 'sleep' && (sw || sl)) return;   /* 이미 시각/시간으로 잡은 수면 */
@@ -662,7 +676,12 @@
           if (set) ds.push(set[1] + '세트');
           detail = ds.filter(Boolean).join(' ');
         }
-        if (hit.cat === 'food') detail = /야식|밤|자기 전|늦게/.test(win) ? '야식' : '식사';
+        /* v28 — 식사·야식 안의 종류(식사 · 외식 · 야식)를 태그로 저장 */
+        let foodTags = null;
+        if (hit.cat === 'food') {
+          foodTags = foodKindTags || HL.foodKindsFromText(win);
+          detail = foodTags.join(' · ');
+        }
         if (hit.cat === 'caffeine') detail = cupCount(win);
         if (hit.cat === 'symptom') {
           if (hit.name === '졸림' && /낮잠/.test(win)) {
@@ -677,14 +696,22 @@
           if (rx) detail = rx[0];
         }
         let tt = parseTime(win);
+        if (!tt && hit.cat === 'food' && foodHitInfos.length > 1) tt = parseTime(t);
         if (!tt && hit.cat === 'symptom' && hit.name === '졸림' && /낮잠/.test(win)) tt = '14:00';
-        res.items.push({
+        const item = {
           cat: hit.cat, name: hit.name, tags: hit.tags.slice(), detail,
           intensity: hit.cat === 'symptom' || hit.cat === 'exercise' ? intensityOf(win) : '',
           time: tt,
           /* 시각을 숫자로 직접 말했는지 — '기상 직후' 항목을 일어난 시각 뒤로 밀 때 쓴다 */
           timeStated: tt ? /(\d{1,2})\s*시(?!간)/.test(win) || /\d{1,2}:\d{2}/.test(win) : false
-        });
+        };
+        if (foodTags) item.foodTags = foodTags;
+        if (hit.cat === 'condition') {
+          const lv = HL.COND_SCORE[hit.name] != null ? hit.name : HL.condLevelFromName(hit.name);
+          item.name = lv; item.cond = lv; item.condScore = HL.COND_SCORE[lv];
+          item.tags = ['컨디션', lv]; item.intensity = ''; item.detail = '';
+        }
+        res.items.push(item);
       });
     });
 
@@ -700,15 +727,25 @@
       /* 다른 항목이 이미 잡힌 문장의 동사 꼬리('오늘 아침 52.4kg 찍었어')는 버린다 */
       if (!sym && (res.items.length || res.supp.length || res.period) && FREE_TAIL_ONLY.test(phrase)) return;
       const tt = parseTime(seg);
-      res.items.push({
-        cat: sym ? 'symptom' : 'memo',
-        name: phrase,
-        tags: sym ? ['증상'] : [],
-        detail: '',
-        intensity: sym ? intensityOf(seg) : '',
-        time: tt,
-        timeStated: !!tt && (/(\d{1,2})\s*시(?!간)/.test(seg) || /\d{1,2}:\d{2}/.test(seg))
-      });
+      const condPhrase = /(컨디션|몸\s*상태|몸이?\s*안\s*좋|몸이?\s*좋|몸이?\s*나쁘|몸이?\s*최악)/.test(phrase);
+      if (condPhrase) {
+        const lv = HL.condLevelFromName(phrase);
+        res.items.push({
+          cat: 'condition', name: lv, cond: lv, condScore: HL.COND_SCORE[lv],
+          tags: ['컨디션', lv], detail: '', intensity: '', time: tt,
+          timeStated: !!tt && (/(\d{1,2})\s*시(?!간)/.test(seg) || /\d{1,2}:\d{2}/.test(seg))
+        });
+      } else {
+        res.items.push({
+          cat: sym ? 'symptom' : 'memo',
+          name: phrase,
+          tags: sym ? ['증상'] : [],
+          detail: '',
+          intensity: sym ? intensityOf(seg) : '',
+          time: tt,
+          timeStated: !!tt && (/(\d{1,2})\s*시(?!간)/.test(seg) || /\d{1,2}:\d{2}/.test(seg))
+        });
+      }
       res.matched = true;
     });
 

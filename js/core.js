@@ -9,7 +9,9 @@ window.HL = window.HL || {};
   /* ---------------- 상수 ---------------- */
   HL.CAT = {
     exercise: { key: 'exercise', label: '운동',     short: '운동',     color: '#F4879F', tint: '#FDECF0', deep: '#B4436A' },
-    symptom:  { key: 'symptom',  label: '증상·컨디션', short: '증상',  color: '#F09A5C', tint: '#FEF1E7', deep: '#A9531F' },
+    /* v28 — 기존 증상·컨디션을 둘로 나눈다. 증상은 기존 주황 계열 그대로, 컨디션은 겹치지 않는 시안/청록 */
+    symptom:  { key: 'symptom',  label: '증상',     short: '증상',     color: '#F09A5C', tint: '#FEF1E7', deep: '#A9531F' },
+    condition: { key: 'condition', label: '컨디션',  short: '컨디션',   color: '#0891B2', tint: '#E0F5FA', deep: '#0E6B84' },
     food:     { key: 'food',     label: '식사·야식', short: '식사',     color: '#E8BE4E', tint: '#FDF6E2', deep: '#8A680C' },
     caffeine: { key: 'caffeine', label: '카페인',   short: '카페인',   color: '#9E8EE0', tint: '#F1EEFC', deep: '#5A4796' },
     med:      { key: 'med',      label: '약·영양제', short: '약',      color: '#4FC3A8', tint: '#E6F7F1', deep: '#147A65' },
@@ -22,15 +24,26 @@ window.HL = window.HL || {};
     /* v21 — 생리는 기록(생리 시작·끝)으로만 생기는 줄. 달력 필터·범례 목록에는 따로 넣지 않는다 */
     period:   { key: 'period',   label: '생리',     short: '생리',     color: '#E996B0', tint: '#FCE4EC', deep: '#A94A68' }
   };
-  HL.ORDER = ['bp', 'weight', 'sleep', 'symptom', 'med', 'hospital', 'food', 'caffeine', 'exercise', 'memo'];
-  // 달력 띠 우선순위 (혈압·체중·수면을 먼저)
-  HL.BAND_ORDER = ['bp', 'sleep', 'symptom', 'med', 'hospital', 'food', 'caffeine', 'exercise', 'memo', 'weight'];   /* v27 — 달력 띠도 체중이 맨 아래 */
+  /* v28 — 수현님이 지정한 순서: 수면 → 병원 → 컨디션 → 증상 → 운동 → 식사 → 카페인 → 체중 → 혈압
+     (약·메모는 카페인 뒤·체중 앞에 두어 지정된 9개 끼리의 상대 순서를 지킨다) */
+  HL.SPEC_ORDER = ['sleep', 'hospital', 'condition', 'symptom', 'exercise', 'food', 'caffeine', 'weight', 'bp'];
+  HL.ORDER = ['sleep', 'hospital', 'condition', 'symptom', 'exercise', 'food', 'caffeine', 'med', 'memo', 'weight', 'bp'];
+  HL.BAND_ORDER = ['sleep', 'hospital', 'condition', 'symptom', 'exercise', 'food', 'caffeine', 'med', 'memo', 'weight', 'bp'];   /* v28 — 달력 띠 순서 */
+  HL.COND_LEVELS = [
+    { label: '최상', score: 5 },
+    { label: '좋음', score: 4 },
+    { label: '보통', score: 3 },
+    { label: '저조', score: 2 },
+    { label: '나쁨', score: 1 }
+  ];
+  HL.COND_SCORE = { '최상': 5, '좋음': 4, '보통': 3, '저조': 2, '나쁨': 1 };
+  HL.FOOD_KINDS = ['식사', '외식', '야식'];
   HL.DOW = ['일', '월', '화', '수', '목', '금', '토'];
   HL.INTENSITY = ['약함', '보통', '심함'];
   HL.SLEEP_QUALITY = ['좋음', '보통', '설침'];
   HL.SLEEP_SHORT_H = 6;      // '전날 수면 6시간 미만' 기준
   HL.CAT_ICON = {
-    exercise: 'M6 14l3-4 3 3 4-6', symptom: 'M12 5v9M8.5 8.5h7',
+    exercise: 'M6 14l3-4 3 3 4-6', symptom: 'M12 5v9M8.5 8.5h7', condition: 'M12 4.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM5.5 20a6.5 6.5 0 0113 0',
     food: 'M7 4v6a2 2 0 004 0V4M9 10v10', caffeine: 'M5 8h11v4a4 4 0 01-4 4H9a4 4 0 01-4-4V8zm11 1h2a2.5 2.5 0 010 5h-2',
     med: 'M7 12h10M12 7v10', hospital: 'M12 6v8M8 10h8',
     weight: 'M5 18h14M8 18l1.6-9h4.8L16 18M9.6 12h4.8', sleep: 'M20 14.5A8 8 0 019.5 4a8.4 8.4 0 105.5 12.5',
@@ -112,14 +125,19 @@ window.HL = window.HL || {};
     { cat: 'symptom', words: ['어지럼', '어지러', '현기증'], name: '어지럼', tags: ['어지럼'] },
     { cat: 'symptom', words: ['소화', '더부룩', '속쓰림', '속 쓰림', '속 쓰', '속쓰', '속 아', '속이 아', '체한', '체했', '체하', '배 아', '배아', '배 아프', '배아프', '설사', '변비'], name: '소화불편', tags: ['소화'] },
 
-    /* v25 — 컨디션(좋음·나쁨을 구분) */
-    { cat: 'symptom', words: ['컨디션 안 좋', '컨디션안좋', '컨디션 안좋', '컨디션 저조', '컨디션저조', '컨디션 나쁨', '컨디션나쁨', '컨디션 별로', '컨디션별로', '컨디션 안 좋아',
+    /* v28 — 컨디션 5단계(최상 · 좋음 · 보통 · 저조 · 나쁨) — 증상과 다른 카테고리(시안/청록) */
+    { cat: 'condition', words: ['컨디션 최상', '컨디션최상', '컨디션 아주 좋', '컨디션아주좋', '컨디션 완전 좋', '컨디션완전좋', '몸 상태 최상', '몸상태 최상', '몸이 최상'],
+      name: '최상', tags: ['컨디션', '최상'] },
+    { cat: 'condition', words: ['컨디션 좋음', '컨디션좋음', '컨디션 좋', '컨디션좋', '컨디션 괜찮', '컨디션괜찮', '컨디션 회복', '컨디션회복', '컨디션 좋아지', '컨디션좋아지',
+      '몸 상태 좋', '몸상태 좋', '몸이 좋아', '몸이 좋음'],
+      name: '좋음', tags: ['컨디션', '좋음'] },
+    { cat: 'condition', words: ['컨디션 보통', '컨디션보통', '컨디션 그저 그', '컨디션그저', '몸 상태 보통', '몸상태 보통', '몸이 보통'],
+      name: '보통', tags: ['컨디션', '보통'] },
+    { cat: 'condition', words: ['컨디션 저조', '컨디션저조', '컨디션 안 좋', '컨디션안좋', '컨디션 안좋', '컨디션 별로', '컨디션별로', '컨디션 저하', '컨디션저하',
       '몸 상태 안 좋', '몸상태 안 좋', '몸상태안좋', '몸이 안 좋', '몸 안 좋'],
-      name: '컨디션 안 좋음', tags: ['컨디션', '저하'] },
-    { cat: 'symptom', words: ['컨디션 최악', '컨디션최악', '컨디션 엉망', '컨디션엉망'], name: '컨디션 최악', tags: ['컨디션', '저하'] },
-    { cat: 'symptom', words: ['컨디션 회복', '컨디션회복', '컨디션 좋아지', '컨디션좋아지', '몸이 좋아지'], name: '컨디션 회복', tags: ['컨디션', '회복'] },
-    { cat: 'symptom', words: ['컨디션 좋', '컨디션좋', '컨디션 괜찮', '컨디션괜찮', '컨디션 최상', '컨디션최상', '몸 상태 좋', '몸이 좋아'],
-      name: '컨디션 좋음', tags: ['컨디션', '좋음'] },
+      name: '저조', tags: ['컨디션', '저조'] },
+    { cat: 'condition', words: ['컨디션 나쁨', '컨디션나쁨', '컨디션 최악', '컨디션최악', '컨디션 엉망', '컨디션엉망', '컨디션 너무 안 좋', '컨디션 아주 나쁨', '몸 상태 최악', '몸이 너무 안 좋'],
+      name: '나쁨', tags: ['컨디션', '나쁨'] },
 
     /* v25 — 흔한 피부·전신 증상 */
     { cat: 'symptom', words: ['피부 가려움', '피부가려움', '피부 가려', '피부가 가려', '피부가려', '피부 가렵', '피부가렵', '몸이 가려', '몸 가려', '몸가려', '온몸이 가려', '가려움', '가려운', '가렵', '간지러움', '간지러', '간지럽'], name: '피부 가려움', tags: ['피부', '가려움'] },
@@ -146,6 +164,8 @@ window.HL = window.HL || {};
     { cat: 'food', words: ['피자', '햄버거'], name: '패스트푸드', tags: ['야식', '밀가루'] },
     { cat: 'food', words: ['야식'], name: '야식', tags: ['야식'] },
     { cat: 'food', words: ['외식'], name: '외식', tags: ['외식'] },
+    /* v28 — 식사·야식 안의 종류(식사 · 외식 · 야식)는 여러 개 고를 수 있는 태그 */
+    { cat: 'food', words: ['식사'], name: '식사', tags: ['식사'] },
 
     /* 카페인 */
     { cat: 'caffeine', words: ['디카페인 라떼', '디카페인라떼', '디카페인'], name: '디카페인 라떼', tags: ['카페인', '디카페인', '1잔'] },
@@ -170,7 +190,7 @@ window.HL = window.HL || {};
 
   HL.SYMPTOM_PRESET = ['콧물', '코막힘', '허리 통증', '눈 가려움', '유독 피로', '졸림', '불면', '어깨 담', '두통', '소화불편', '어지럼'];
   HL.EXERCISE_PRESET = ['순환운동', '뱃살운동', '엉덩이운동', '산전필테', '산책', '필라테스', '스트레칭'];
-  HL.FOOD_PRESET = ['떡볶이', '곱창', '차이나', '치킨', '라면', '빵', '야식'];
+  HL.FOOD_PRESET = ['떡볶이', '곱창', '차이나', '치킨', '라면', '빵', '야식', '외식'];
   HL.CAFFEINE_PRESET = ['아메리카노', '디카페인 라떼', '녹차'];
   HL.MED_PRESET = ['소청룡탕', '쌍화탕', '약'];
   HL.HOSPITAL_PRESET = ['한의원', '이비인후과', '산부인과', '내과', '병원'];
@@ -182,7 +202,63 @@ window.HL = window.HL || {};
      다음 한 줄 기록부터 사전에 없어도 운동으로 알아듣는다.
      같은 말은 공백을 지운 열쇠(엉덩이운동)로 묶어 '엉덩이 운동'도 '엉덩이운동'도 같은 말로 본다. */
   HL.LEARN_CATS = ['exercise', 'symptom', 'memo', 'food', 'caffeine', 'med', 'hospital'];
-  HL.FIXED_CAT = ['bp', 'weight', 'sleep', 'period'];
+  HL.FIXED_CAT = ['bp', 'weight', 'sleep', 'period', 'condition'];
+
+  /* ---------------- v28 — 컨디션 5단계 도우미 ----------------
+     저장은 속으로 condScore 1~5(최상 5 · 좋음 4 · 보통 3 · 저조 2 · 나쁨 1)를 함께 남긴다. */
+  HL.condLevelFromName = function (name) {
+    const s = String(name || '');
+    if (/최상/.test(s)) return '최상';
+    if (/최악|엉망|나쁨/.test(s)) return '나쁨';
+    if (/저조|안\s*좋|안좋|별로|저하/.test(s)) return '저조';
+    if (/보통|그저/.test(s)) return '보통';
+    if (/회복|좋아지|괜찮|좋/.test(s)) return '좋음';
+    return '보통';
+  };
+  HL.condOf = function (e) {
+    if (!e || e.cat !== 'condition') return null;
+    if (e.cond && HL.COND_SCORE[e.cond] != null) return e.cond;
+    if (e.condScore != null) {
+      const hit = HL.COND_LEVELS.filter(l => l.score === +e.condScore)[0];
+      if (hit) return hit.label;
+    }
+    if (e.name && HL.COND_SCORE[e.name] != null) return e.name;
+    return HL.condLevelFromName(e.name);
+  };
+  HL.condScoreOf = function (e) {
+    const lv = HL.condOf(e);
+    return lv ? HL.COND_SCORE[lv] : null;
+  };
+  HL.condDayEntry = function (date) {
+    const list = (HL.state && HL.state.entries || []).filter(e => e && e.cat === 'condition' && e.date === date)
+      .sort((a, b) => (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0);
+    return list.slice(-1)[0] || null;
+  };
+
+  /* ---------------- v28 — 식사·야식 안의 종류(식사 · 외식 · 야식) ----------------
+     새 기록은 foodTags를 저장하고, 예전 기록은 detail·tags에서 읽어 온다. */
+  HL.foodTagsOf = function (e) {
+    if (!e || e.cat !== 'food') return [];
+    if (Array.isArray(e.foodTags)) {
+      const picked = e.foodTags.filter(t => HL.FOOD_KINDS.indexOf(t) !== -1);
+      if (picked.length) return picked;
+    }
+    const out = [];
+    const d = String(e.detail || '');
+    if (d.indexOf('외식') !== -1) out.push('외식');
+    if (d.indexOf('야식') !== -1) out.push('야식');
+    if (d.indexOf('식사') !== -1) out.push('식사');
+    if (!out.length && Array.isArray(e.tags) && e.tags.indexOf('외식') !== -1) out.push('외식');
+    return out;
+  };
+  HL.foodKindsFromText = function (text) {
+    const t = String(text || '');
+    const out = [];
+    if (/외식/.test(t)) out.push('외식');
+    if (/야식|밤|자기 전|늦게/.test(t)) out.push('야식');
+    if (!out.length) out.push('식사');
+    return out;
+  };
 
   HL.learnKey = function (name) {
     return String(name == null ? '' : name).toLowerCase()
@@ -640,6 +716,25 @@ window.HL = window.HL || {};
         if (h != null) { e.hours = h; changed = true; }
       }
     });
+    /* v28 — 예전 '증상·컨디션'의 컨디션 기록을 새 컨디션 카테고리(5단계)로 옮긴다 (하위 호환) */
+    (s.entries || []).forEach(e => {
+      if (!e) return;
+      if (e.cat === 'symptom' && /컨디션/.test(String(e.name || ''))) {
+        const lv = HL.condLevelFromName(e.name);
+        e.cat = 'condition';
+        e.cond = lv;
+        e.condScore = HL.COND_SCORE[lv];
+        e.name = lv;
+        e.tags = ['컨디션', lv];
+        e.intensity = '';
+        changed = true;
+      } else if (e.cat === 'condition') {
+        const lv = HL.condOf(e);
+        if (e.cond !== lv) { e.cond = lv; changed = true; }
+        if (e.name !== lv) { e.name = lv; changed = true; }
+        if (e.condScore !== HL.COND_SCORE[lv]) { e.condScore = HL.COND_SCORE[lv]; changed = true; }
+      }
+    });
     if (typeof s.v !== 'number' || s.v < 2) { s.v = 2; changed = true; }
     return changed;
   };
@@ -675,6 +770,7 @@ window.HL = window.HL || {};
     if (e.cat === 'bp') return (e.sys || '') + '/' + (e.dia || '');
     if (e.cat === 'weight') return (e.weight != null ? e.weight + 'kg' : '인바디');
     if (e.cat === 'sleep') return HL.sleepLabel(e);
+    if (e.cat === 'condition') return '컨디션 ' + (HL.condOf(e) || '보통');
     return e.name || (HL.CAT[e.cat] || {}).label || '';
   };
 

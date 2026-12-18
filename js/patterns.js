@@ -238,9 +238,25 @@
         return ia - ib;
       });
       groups.push({
-        cat: 'symptom', label: '증상 · 컨디션',
+        cat: 'symptom', label: '증상',
         items: ordered.map(s => ({ type: 'symptom', key: s.name, cat: 'symptom', label: s.name, count: s.days, unit: '일' }))
       });
+    }
+    /* v28 — 컨디션은 증상과 따로 모아 본다 (5단계) */
+    const condEntries = entries().filter(e => e.cat === 'condition');
+    if (condEntries.length) {
+      const cnt = {};
+      const days = {};
+      condEntries.forEach(e => {
+        const lv = HL.condOf(e) || '보통';
+        cnt[lv] = (cnt[lv] || 0) + 1;
+        if (!days[lv]) days[lv] = new Set();
+        days[lv].add(e.date);
+      });
+      const items = HL.COND_LEVELS.filter(L => cnt[L.label]).map(L => ({
+        type: 'cat', key: L.label, cat: 'condition', label: L.label, count: days[L.label].size, unit: '일'
+      }));
+      if (items.length) groups.push({ cat: 'condition', label: '컨디션', items });
     }
     const catGroups = [
       ['caffeine', '카페인'], ['exercise', '운동'], ['food', '식사 · 야식'], ['med', '약'], ['hospital', '병원']
@@ -674,7 +690,7 @@
 
     return backRow() +
       '<section class="card dtop" style="--c:' + color + ';--t:' + C.tint + ';--d:' + C.deep + '">' +
-      '<span class="dtop-eyebrow"><i></i>증상 · 컨디션 몰아보기</span>' +
+      '<span class="dtop-eyebrow"><i></i>증상 몰아보기</span>' +
       '<h2>' + esc(name) + ' <span class="unit">' + days.length + '일 기록</span></h2>' +
       '<div class="dsub">총 ' + list.length + '회 · 최근 ' + (days.length ? HL.md(days[days.length - 1]) : '-') + ' · 최근 30일 ' + last30 + '일</div>' +
       '<div class="stats four">' +

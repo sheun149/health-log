@@ -43,7 +43,8 @@
   };
 
   /* ---------------- 직접 입력 ---------------- */
-  const CAT_ORDER = ['period', 'bp', 'weight', 'sleep', 'symptom', 'memo', 'exercise', 'food', 'caffeine', 'med', 'hospital'];
+  /* v28 — 수면 → 병원 → 컨디션 → 증상 → 운동 → 식사 → 카페인 → 체중 → 혈압 순서 (생리·약·메모는 특수/보조) */
+  const CAT_ORDER = ['period', 'sleep', 'hospital', 'condition', 'symptom', 'exercise', 'food', 'caffeine', 'weight', 'bp', 'med', 'memo'];
   let draft = null;
   let draftPhotoUrl = null;
 
@@ -89,13 +90,14 @@
     }).join('');
 
     const cat = draft.cat;
-    const fixedName = cat === 'weight' || cat === 'sleep' || cat === 'bp' || cat === 'period';
+    const fixedName = cat === 'weight' || cat === 'sleep' || cat === 'bp' || cat === 'period' || cat === 'condition';
     if ($('#dateRow')) $('#dateRow').hidden = cat === 'sleep';   /* v17 — 수면은 잠든·일어난 날짜로 대신 */
     /* v21 — 생리는 날짜만 있으면 되므로 시간·메모 칸을 가린다 */
     if ($('#dateRow')) $('#dateRow').classList.toggle('solo', cat === 'period');
     if ($('#fTime')) $('#fTime').closest('.fcol').hidden = cat === 'period';
     if ($('#memoField')) $('#memoField').hidden = cat === 'period';
     $('#nameField').hidden = fixedName;
+    $('#conditionField').hidden = cat !== 'condition';
     $('#bpFields').hidden = cat !== 'bp';
     $('#weightFields').hidden = cat !== 'weight';
     $('#sleepFields').hidden = cat !== 'sleep';
@@ -112,7 +114,8 @@
 
     document.querySelectorAll('#fIntensity button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.intensity || '보통')));
     document.querySelectorAll('#fPeriod button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.periodKind || 'start')));
-    document.querySelectorAll('#fFood button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.food || '야식')));
+    document.querySelectorAll('#fCond button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.cond || '보통')));
+    document.querySelectorAll('#fFood button').forEach(b => b.classList.toggle('is-on', (draft.foodTags || []).indexOf(b.getAttribute('data-v')) !== -1));
     document.querySelectorAll('#fQuality button').forEach(b => b.classList.toggle('is-on', b.getAttribute('data-v') === (draft.quality || '보통')));
     /* v17 — 수면 날짜 기본값은 시트를 연 날짜 */
     if (cat === 'sleep') {
@@ -191,7 +194,9 @@
       const h = HL.sleepHours(e);
       draft = {
         id: e.id, cat: e.cat, date: e.date, time: e.time || HL.nowTime(),
-        name: e.name || '', intensity: e.intensity || '보통', food: e.cat === 'food' ? (/야식/.test(e.detail || '') ? '야식' : '식사') : '야식',
+        name: e.name || '', intensity: e.intensity || '보통',
+        cond: e.cat === 'condition' ? (HL.condOf(e) || '보통') : '보통',
+        foodTags: e.cat === 'food' ? HL.foodTagsOf(e) : [], origDetail: e.detail || '',
         sys: e.sys || '', dia: e.dia || '', pulse: e.pulse || '',
         rx: e.rx || '', cost: e.cost || '', next: e.next || '', memo: e.memo || '',
         detail: e.detail || '', tags: (e.tags || []).slice(), origName: e.name || '', origCat: e.cat,
@@ -213,9 +218,12 @@
       $('#entryTitle').textContent = '기록 수정';
       $('#entryDel').hidden = false;
     } else {
+      const initDate = opt.date || HL.state.selected || HL.today();
+      const exCond = HL.condDayEntry(initDate);
       draft = {
-        id: null, cat: opt.cat || 'symptom', date: opt.date || HL.state.selected || HL.today(), time: opt.time || HL.nowTime(),
-        name: '', intensity: '보통', food: '야식', sys: '', dia: '', pulse: '', rx: '', cost: '', next: '', memo: '', detail: '', tags: [],
+        id: null, cat: opt.cat || 'symptom', date: initDate, time: opt.time || HL.nowTime(),
+        name: '', intensity: '보통', cond: exCond ? HL.condOf(exCond) : '보통', foodTags: ['야식'], origDetail: '',
+        sys: '', dia: '', pulse: '', rx: '', cost: '', next: '', memo: '', detail: '', tags: [],
         weight: '', muscle: '', fatPct: '', fatMass: '', visceral: '',
         hours: '', mins: '', sleepStart: '', sleepEnd: '', wakes: '', quality: '보통', photo: null, photoDirty: false,
         sleepStartDate: '', sleepEndDate: '', startManual: false
@@ -260,6 +268,13 @@
       return;
     }
     let name = $('#fName').value.trim();
+    /* v28 — 컨디션은 항목 입력칸 없이 5단계 칩으로 이름을 정한다 (아래 빈 이름 검사보다 먼저) */
+    let condLv = '';
+    if (cat === 'condition') {
+      const on = document.querySelector('#fCond .is-on');
+      condLv = (on && on.getAttribute('data-v')) || draft.cond || '보통';
+      name = condLv;
+    }
     let sys = +$('#fSys').value, dia = +$('#fDia').value, pulse = +$('#fPulse').value;
     if (cat === 'bp') {
       if (!(sys >= 60 && sys <= 260 && dia >= 30 && dia <= 170)) {
@@ -303,14 +318,28 @@
       time = et || st || time;
     }
     const C = HL.CAT[cat];
+    /* v28 — 식사·야식 종류(식사·외식·야식)를 읽는다 */
+    let foodPicked = [];
+    if (cat === 'food') {
+      foodPicked = HL.$$('#fFood button.is-on').map(b => b.getAttribute('data-v')).filter(v => HL.FOOD_KINDS.indexOf(v) !== -1);
+    }
     const e = {
       id: draft.id || HL.uid('e'), date, time, cat, name,
       tags: (draft.id && draft.origCat === cat && draft.tags && draft.tags.length && name === draft.origName) ? draft.tags.slice() : [C.label],
       detail: '', intensity: '', src: 'sheet', memo: $('#fMemo').value.trim()
     };
     if (cat === 'bp') { e.sys = sys; e.dia = dia; if (pulse) e.pulse = pulse; e.tags = ['혈압']; }
+    if (cat === 'condition') {
+      e.name = condLv; e.cond = condLv; e.condScore = HL.COND_SCORE[condLv];
+      e.tags = ['컨디션', condLv]; e.intensity = '';
+    }
     if (cat === 'symptom' || cat === 'exercise') e.intensity = (document.querySelector('#fIntensity .is-on') || {}).getAttribute ? document.querySelector('#fIntensity .is-on').getAttribute('data-v') : '보통';
-    if (cat === 'food') e.detail = (document.querySelector('#fFood .is-on') || {}).getAttribute ? document.querySelector('#fFood .is-on').getAttribute('data-v') : '야식';
+    if (cat === 'food') {
+      e.foodTags = foodPicked.slice();
+      e.tags = ['식사·야식'].concat(foodPicked);
+      if (foodPicked.length) e.detail = foodPicked.join(' · ');
+      else if (draft.id && draft.origCat === 'food' && draft.origDetail && !HL.FOOD_KINDS.some(k => String(draft.origDetail).indexOf(k) !== -1)) e.detail = draft.origDetail;
+    }
     if (cat === 'caffeine') e.detail = '1잔';
     if (cat === 'hospital') {
       e.rx = $('#fRx').value.trim();
@@ -360,7 +389,15 @@
         HL.state.entries[i] = e;
       } else HL.state.entries.push(e);
     } else {
-      HL.state.entries.push(e);
+      /* v28 — 컨디션은 하루 한 번: 같은 날 이미 컨디션 기록이 있으면 새로 쌓지 않고 그 기록을 바꾼다 */
+      const prevCond = cat === 'condition' ? HL.condDayEntry(date) : null;
+      if (prevCond) {
+        e.id = prevCond.id;
+        const i = HL.state.entries.findIndex(x => x.id === prevCond.id);
+        if (i !== -1) HL.state.entries[i] = e; else HL.state.entries.push(e);
+      } else {
+        HL.state.entries.push(e);
+      }
     }
     if (draft.photoDirty && oldPhotoId && (!e.photo || e.photo.id !== oldPhotoId)) {
       HL.idb.del(oldPhotoId).catch(() => {});
@@ -444,6 +481,20 @@
         intensity: it.intensity || '', src: 'line', memo: ''
       };
       let skip = false;   /* 이미 있는 기록에 합쳤으면 새로 만들지 않는다 */
+      if (it.cat === 'condition') {
+        const lv = it.cond || HL.condLevelFromName(it.name);
+        e.name = lv; e.cond = lv; e.condScore = HL.COND_SCORE[lv];
+        e.tags = ['컨디션', lv]; e.intensity = ''; e.detail = '';
+        /* v28 — 컨디션은 하루 한 번: 같은 날 기록이 있으면 바꾼다 */
+        const prev = HL.condDayEntry(e.date || day);
+        if (prev) {
+          prev.name = e.name; prev.cond = e.cond; prev.condScore = e.condScore;
+          prev.tags = e.tags; prev.time = e.time || prev.time; prev.date = e.date || prev.date;
+          prev.src = prev.src || e.src;
+          skip = true; added.push(prev);
+        }
+      }
+      if (it.cat === 'food' && Array.isArray(it.foodTags)) e.foodTags = it.foodTags.slice();
       if (it.cat === 'bp') { e.sys = it.sys; e.dia = it.dia; if (it.pulse) e.pulse = it.pulse; e.tags = ['혈압']; }
       if (it.cat === 'weight') {
         e.tags = ['체중', '인바디'];
@@ -546,6 +597,7 @@
       : e.cat === 'sleep' ? (e.hours != null
         ? HL.fmtHours(e.hours) + (HL.sleepRange(e) ? ' (' + HL.sleepRange(e) + ')' : '')
         : HL.sleepLabel(e))
+      : e.cat === 'condition' ? (e.cond || HL.condOf(e))
       : e.name) + (e.cat === 'symptom' && e.intensity ? ' ' + e.intensity : '')));
     if (suppMsg) parts.push(suppMsg);
     if (perMsg) parts.push(perMsg);
@@ -1239,6 +1291,10 @@
          (예: 메모로 들어간 '엉덩이 들기'를 운동으로 고칠 때 다시 적지 않게) */
       draft.cat = next;
       draft.name = $('#fName').value.trim();
+      if (next === 'condition' && !draft.id) {
+        const ex = HL.condDayEntry(draft.date);
+        draft.cond = ex ? HL.condOf(ex) : (draft.cond || '보통');
+      }
       paintEntryForm();
     });
     $('#fChips').addEventListener('click', ev => {
@@ -1251,9 +1307,16 @@
       document.querySelectorAll('#fIntensity button').forEach(x => x.classList.remove('is-on'));
       b.classList.add('is-on');
     }));
+    /* v28 — 식사·야식 종류는 여러 개 고를 수 있다 */
     document.querySelectorAll('#fFood button').forEach(b => b.addEventListener('click', () => {
-      document.querySelectorAll('#fFood button').forEach(x => x.classList.remove('is-on'));
+      b.classList.toggle('is-on');
+      if (draft) draft.foodTags = HL.$$('#fFood button.is-on').map(x => x.getAttribute('data-v'));
+    }));
+    /* v28 — 컨디션 5단계는 하나만 고른다 */
+    document.querySelectorAll('#fCond button').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('#fCond button').forEach(x => x.classList.remove('is-on'));
       b.classList.add('is-on');
+      if (draft) draft.cond = b.getAttribute('data-v');
     }));
     document.querySelectorAll('#fQuality button').forEach(b => b.addEventListener('click', () => {
       document.querySelectorAll('#fQuality button').forEach(x => x.classList.remove('is-on'));
