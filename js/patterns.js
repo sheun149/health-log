@@ -764,11 +764,9 @@
       : '';
 
     const items = filtered.map(e => {
-      const syms = entries().filter(x => x.date === e.date && x.cat === 'symptom' && x.name !== '수면');
+      /* v30 — 비용 오른쪽에 같은 날 증상 배지를 붙이지 않는다(다음 진료일 배지만 남김) */
       const pills = [];
       if (e.next) pills.push('다음 ' + HL.md(e.next));
-      if (syms.length) syms.slice(0, 2).forEach(s => pills.push(s.name));
-      if (syms.length > 2) pills.push('+' + (syms.length - 2));
       /* v18 — 행을 누르면 그 방문의 처방·메모·그날 컨디션을 보는 상세 시트가 열린다
          v29 — 병원명 옆에 방문 이유를 파란 태그 칩으로(2안) */
       const rs = HL.reasonsOf(e);
