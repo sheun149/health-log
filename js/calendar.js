@@ -274,7 +274,7 @@
   };
 
   /* ---------- 하루 카드 (v21 — 2안 에디토리얼 미니멀) ----------
-     한 줄 = [카테고리 점 + 이름] + [버튼·기록 칩], 행 순서 생리 → 영양제 → 수면 → 혈압 → 증상 → 나머지.
+     한 줄 = [카테고리 점 + 이름] + [버튼·기록 칩], 행 순서 생리 → 영양제 → 수면 → 혈압 → 증상 → 나머지 → 체중(v26 맨 아래).
      생리·수면은 기록이 있을 때만 줄이 생기고, 영양제는 체크 영역이라 늘 보인다. */
   const ARROW_SVG = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
   const X_SVG = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -381,7 +381,8 @@
     return list.slice().sort((a, b) => (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0);
   }
 
-  const ROW_ORDER = ['bp', 'symptom', 'weight', 'med', 'hospital', 'food', 'caffeine', 'exercise', 'memo'];
+  /* v26 — 체중은 하루 카드 맨 아래로 (생리 → 영양제 → 수면 → 혈압 → 증상 → … → 체중) */
+  const ROW_ORDER = ['bp', 'symptom', 'med', 'hospital', 'food', 'caffeine', 'exercise', 'memo', 'weight'];
 
   HL.renderDay = function () {
     const k = HL.state.selected;
@@ -586,6 +587,8 @@
     HL.renderCalendar();
     HL.renderDay();
     if (HL.renderPatterns) HL.renderPatterns();
+    /* v26 — 기록이 늘면 빠른 입력 칩도 많이 쓴 순서로 다시 그린다 */
+    if (HL.paintPresets) HL.paintPresets();
     $('#appName').textContent = HL.state.name || HL.NAME;
     document.title = (HL.state.name || HL.NAME) + ' — ' + HL.TAGLINE;
   };

@@ -9,17 +9,16 @@
   window.addEventListener('error', e => window.__errors.push(String(e.message || e)));
   window.addEventListener('unhandledrejection', e => window.__errors.push('promise: ' + (e.reason && e.reason.message || e.reason)));
 
-  const PRESETS = [
-    { t: '아침 혈압 118/76', l: '아침 혈압 118/76' },
-    { t: '체중 52.4', l: '체중 52.4kg' },
-    { t: '어젯밤 6시간 30분 잤어', l: '어젯밤 6시간 30분' },
-    { t: '유독 피곤함', l: '유독 피곤함' },
-    { t: '종일 졸림, 낮잠 3시간', l: '종일 졸림 · 낮잠' },
-    { t: '오후 3시 디카페인, 눈 가려움', l: '디카페인 + 눈 가려움' },
-    { t: '산전필테 40분', l: '산전필테 40분' },
-    { t: '소청룡탕 복용', l: '소청룡탕 복용' },
-    { t: '생리 시작', l: '생리 시작' }
-  ];
+  /* v26 — 한 줄 기록 위 빠른 입력 칩은 HL.quickPresets()가 그때그때 만든다.
+     앞에는 내가 자주 쓰는 여섯 가지(순환운동 · 뱃살운동 · 엉덩이운동 · 콧물 · 코막힘 · 허리 통증),
+     그다음 많이 기록한 이름, 마지막에 대표 예시 하나. */
+  function paintPresets() {
+    const list = HL.quickPresets ? HL.quickPresets() : [];
+    const row = $('#presets');
+    if (!row) return;
+    row.innerHTML = list.map(p => '<button class="preset" type="button" data-text="' + esc(p.t) + '">' + esc(p.l) + '</button>').join('');
+  }
+  HL.paintPresets = paintPresets;
 
   HL.setView = function (v) {
     const seg = $('#seg');
@@ -175,7 +174,7 @@
       }
     });
 
-    $('#presets').innerHTML = PRESETS.map(p => '<button class="preset" type="button" data-text="' + esc(p.t) + '">' + esc(p.l) + '</button>').join('');
+    paintPresets();
     $('#presets').addEventListener('click', ev => {
       const b = ev.target.closest('.preset');
       if (!b) return;
@@ -184,6 +183,7 @@
       input.value = text;
       HL.submitLine(text);
       input.value = '';
+      paintPresets();
     });
 
     $('#composerForm').addEventListener('submit', ev => {
@@ -290,6 +290,8 @@
   function init() {
     bind();
     HL.bindSheets();
+    /* v26 — 지난 기록에서 내가 쓴 말을 미리 배워 둔다(예전에 메모로 남은 '엉덩이 운동'까지) */
+    if (HL.syncLearned && HL.syncLearned()) HL.save(true);
     if (HL.bindSupp) HL.bindSupp();
     if (HL.bindCheckup) HL.bindCheckup();
     HL.initMic();

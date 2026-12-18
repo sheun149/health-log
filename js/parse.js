@@ -354,12 +354,30 @@
         if (!w) return;
         let from = 0, idx;
         while ((idx = t.indexOf(w, from)) !== -1) {
-          cands.push({ d, len: w.length, start: idx, end: idx + w.length });
+          cands.push({ d, len: w.length, pri: 0, start: idx, end: idx + w.length });
           from = idx + 1;
         }
       });
     });
-    cands.sort((a, b) => b.len - a.len || a.start - b.start);
+    /* v26 — 내가 등록해 둔 말 (시트에서 운동으로 저장한 '엉덩이 운동' 같은 말).
+       사전과 겹치면 내 쪽을 믿는다(pri). 공백은 어디에 있든 상관없이 같은 말로 본다. */
+    (HL.learnedList ? HL.learnedList() : []).forEach(it => {
+      if (HL.LEARN_CATS.indexOf(it.cat) === -1) return;
+      const chars = String(it.name || '').replace(/\s+/g, '');
+      if (chars.length < 2) return;
+      const pat = chars.split('').map(c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*');
+      const re = new RegExp(pat, 'gi');
+      let m;
+      while ((m = re.exec(t)) !== null) {
+        if (!m[0]) { re.lastIndex++; continue; }
+        cands.push({
+          d: { cat: it.cat, name: it.name, learned: true, tags: [(HL.CAT[it.cat] || {}).short || ''] , words: [it.name] },
+          len: m[0].length, pri: 1, start: m.index, end: m.index + m[0].length
+        });
+      }
+    });
+    /* 긴 말이 먼저, 같은 길이면 내가 등록한 말이 먼저 */
+    cands.sort((a, b) => b.len - a.len || b.pri - a.pri || a.start - b.start);
     const taken = [];
     cands.forEach(c => {
       if (taken.some(u => c.start < u.end && u.start < c.end)) return;

@@ -82,6 +82,9 @@ window.HL = window.HL || {};
     { cat: 'exercise', words: ['수영'], name: '수영', tags: ['운동', '유산소'] },
     { cat: 'exercise', words: ['홈트', '홈 트', '홈트레이닝'], name: '홈트', tags: ['운동', '홈트'] },
     { cat: 'exercise', words: ['러닝', '달리기', '런닝'], name: '러닝', tags: ['운동', '유산소'] },
+    /* v26 — 뱃살·엉덩이 운동처럼 부위를 붙여 부르는 운동 (공백 유무 모두) */
+    { cat: 'exercise', words: ['뱃살운동', '뱃살 운동', '뱃살', '복부운동', '복부 운동', '복근운동', '복근 운동'], name: '뱃살운동', tags: ['운동', '복부'] },
+    { cat: 'exercise', words: ['엉덩이운동', '엉덩이 운동', '힙운동', '힙 운동', '힙업', '브리지', '둔근운동', '둔근 운동'], name: '엉덩이운동', tags: ['운동', '힙'] },
     /* v22 — 무게를 붙여 말하는 근력 운동 ("스쿼트 60kg"은 체중이 아니라 운동) */
     { cat: 'exercise', words: ['스쿼트'], name: '스쿼트', tags: ['운동', '근력'] },
     { cat: 'exercise', words: ['벤치프레스', '벤치 프레스', '벤치'], name: '벤치프레스', tags: ['운동', '근력'] },
@@ -103,6 +106,7 @@ window.HL = window.HL || {};
       '목 결', '목결', '목이 결', '목 결리', '목이 결리', '목 아프', '목아프', '목이 아프', '승모근'],
       name: '어깨 담', tags: ['어깨담', '근육'] },
     { cat: 'symptom', words: ['두통', '머리 아', '머리아', '머리 아프', '머리아프', '머리 지끈', '머리지끈', '머리 깨질', '머리 욱신', '편두통'], name: '두통', tags: ['두통'] },
+    { cat: 'symptom', words: ['허리 통증', '허리통증', '허리 아프', '허리아프', '허리가 아프', '허리 결림', '허리결림', '허리 결려', '허리가 결려', '허리 시큰', '허리시큰', '허리 뻐근', '허리뻐근', '요통', '디스크'], name: '허리 통증', tags: ['허리', '근육'] },
     { cat: 'symptom', words: ['유독 피로', '유독 피곤', '유독피로', '피로', '피곤', '기력', '무기력', '힘이 없', '기운이 없', '지침', '지친', '녹초', '몸살', '몸이 무거'], name: '유독 피로', tags: ['피로', '기력'] },
     { cat: 'symptom', words: ['종일 졸', '종일졸', '하루 종일 졸', '너무 졸', '계속 졸', '자꾸 졸', '졸림', '졸려', '졸음', '낮잠', '잠이 쏟아'], name: '졸림', tags: ['졸림', '과다수면'] },
     { cat: 'symptom', words: ['어지럼', '어지러', '현기증'], name: '어지럼', tags: ['어지럼'] },
@@ -164,14 +168,150 @@ window.HL = window.HL || {};
     { cat: 'hospital', words: ['병원', '진료', '검진'], name: '병원', tags: ['병원'] }
   ];
 
-  HL.SYMPTOM_PRESET = ['콧물', '코막힘', '눈 가려움', '유독 피로', '졸림', '불면', '어깨 담', '두통', '소화불편', '어지럼'];
-  HL.EXERCISE_PRESET = ['산전필테', '순환운동', '산책', '필라테스', '스트레칭'];
+  HL.SYMPTOM_PRESET = ['콧물', '코막힘', '허리 통증', '눈 가려움', '유독 피로', '졸림', '불면', '어깨 담', '두통', '소화불편', '어지럼'];
+  HL.EXERCISE_PRESET = ['순환운동', '뱃살운동', '엉덩이운동', '산전필테', '산책', '필라테스', '스트레칭'];
   HL.FOOD_PRESET = ['떡볶이', '곱창', '차이나', '치킨', '라면', '빵', '야식'];
   HL.CAFFEINE_PRESET = ['아메리카노', '디카페인 라떼', '녹차'];
   HL.MED_PRESET = ['소청룡탕', '쌍화탕', '약'];
   HL.HOSPITAL_PRESET = ['한의원', '이비인후과', '산부인과', '내과', '병원'];
   HL.WEIGHT_PRESET = ['체중', '인바디'];
   HL.SLEEP_PRESET = ['수면'];
+
+  /* ---------------- v26 — 내가 쓴 말을 배운다 ----------------
+     시트에서 '엉덩이 운동'을 운동으로 저장하면 그 말은 '운동'으로 기억해 두고,
+     다음 한 줄 기록부터 사전에 없어도 운동으로 알아듣는다.
+     같은 말은 공백을 지운 열쇠(엉덩이운동)로 묶어 '엉덩이 운동'도 '엉덩이운동'도 같은 말로 본다. */
+  HL.LEARN_CATS = ['exercise', 'symptom', 'memo', 'food', 'caffeine', 'med', 'hospital'];
+  HL.FIXED_CAT = ['bp', 'weight', 'sleep', 'period'];
+
+  HL.learnKey = function (name) {
+    return String(name == null ? '' : name).toLowerCase()
+      .replace(/[\s\u00a0]+/g, '')
+      .replace(/[.,·、~\-_/()\[\]'"`]/g, '');
+  };
+  HL.learnedMap = function () {
+    if (!HL.state) return {};
+    if (!HL.state.learned || typeof HL.state.learned !== 'object' || Array.isArray(HL.state.learned)) HL.state.learned = {};
+    return HL.state.learned;
+  };
+  /* 이 말을 이 카테고리로 기억한다 */
+  HL.learnWord = function (name, cat) {
+    if (HL.LEARN_CATS.indexOf(cat) === -1) return false;
+    const nm = String(name == null ? '' : name).trim().slice(0, 40);
+    const key = HL.learnKey(nm);
+    if (!key || key.length < 2) return false;
+    const m = HL.learnedMap();
+    const prev = m[key];
+    m[key] = { name: nm, cat: cat, at: Date.now(), n: (prev && prev.n ? prev.n : 0) + 1 };
+    return true;
+  };
+  HL.learnedCat = function (name) {
+    const it = HL.learnedMap()[HL.learnKey(name)];
+    return it && HL.CAT[it.cat] ? it.cat : null;
+  };
+  HL.learnedList = function (cat) {
+    const m = HL.learnedMap();
+    return Object.keys(m).map(k => Object.assign({ key: k }, m[k]))
+      .filter(it => it && it.name && HL.CAT[it.cat])
+      .filter(it => !cat || it.cat === cat)
+      .sort((a, b) => (b.at || 0) - (a.at || 0));
+  };
+  HL.learnForget = function (key) {
+    const m = HL.learnedMap();
+    if (m[key]) { delete m[key]; return true; }
+    return false;
+  };
+  /* 사전이 이 말을 이미 어느 카테고리로 알아듣는지 (모르면 null) */
+  HL.dictCatOf = function (name) {
+    const key = HL.learnKey(name);
+    if (!key) return null;
+    for (let i = 0; i < HL.DICT.length; i++) {
+      const d = HL.DICT[i];
+      for (let j = 0; j < (d.words || []).length; j++) {
+        if (HL.learnKey(d.words[j]) === key) return d.cat;
+      }
+    }
+    return null;
+  };
+  /* 지난 기록에서 배우기 — 시트 저장 때 놓친 말(예전 메모로 남은 말)도
+     지금 들어 있는 카테고리 그대로 기억해 둔다. 사전이 아는 말은 건드리지 않는다. */
+  HL.syncLearned = function () {
+    const m = HL.learnedMap();
+    let added = 0;
+    (HL.state.entries || []).forEach(e => {
+      if (!e || !e.name || HL.LEARN_CATS.indexOf(e.cat) === -1) return;
+      if (e.src === 'sample') return;          /* 샘플 기록의 말까지 배우지는 않는다 */
+      const key = HL.learnKey(e.name);
+      if (!key || key.length < 2 || m[key]) return;
+      if (HL.dictCatOf(e.name) === e.cat) return;
+      m[key] = { name: String(e.name).trim().slice(0, 40), cat: e.cat, at: 0, n: 1 };
+      added++;
+    });
+    return added;
+  };
+
+  /* ---------------- v26 — 많이 쓴 이름 순서 ----------------
+     이름별 기록 횟수를 세어 자동완성 칩을 '내가 많이 쓰는 순서'로 놓는다. */
+  HL.nameCounts = function (cat) {
+    const map = {};
+    (HL.state.entries || []).forEach(e => {
+      if (!e || !e.name || HL.FIXED_CAT.indexOf(e.cat) !== -1) return;
+      if (cat && e.cat !== cat) return;
+      const key = HL.learnKey(e.name);
+      if (!key) return;
+      if (!map[key]) map[key] = { key: key, name: String(e.name).trim(), cat: e.cat, n: 0, last: '' };
+      map[key].n++;
+      const d = e.date + (e.time || '');
+      if (d > map[key].last) map[key].last = d;
+    });
+    return map;
+  };
+  /* 많이 쓴 이름 → 최근 순. exclude는 빼고 센다 */
+  HL.topNames = function (cat, limit, exclude) {
+    const ex = (exclude || []).map(n => HL.learnKey(n));
+    const m = HL.nameCounts(cat);
+    const list = Object.keys(m).map(k => m[k])
+      .filter(it => ex.indexOf(it.key) === -1)
+      .sort((a, b) => b.n - a.n || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0))
+      .map(it => it.name);
+    return limit ? list.slice(0, limit) : list;
+  };
+  /* 시트 자동완성 칩 순서 — 많이 쓴 이름이 앞, 아직 안 쓴 기본 항목은 뒤에 기본 순서대로 */
+  HL.presetOrder = function (cat, base) {
+    const seen = {};
+    const out = [];
+    HL.topNames(cat).forEach(nm => {
+      const k = HL.learnKey(nm);
+      if (seen[k]) return;
+      seen[k] = 1; out.push(nm);
+    });
+    (base || []).forEach(nm => {
+      const k = HL.learnKey(nm);
+      if (seen[k]) return;
+      seen[k] = 1; out.push(nm);
+    });
+    HL.learnedList(cat).forEach(it => {
+      const k = HL.learnKey(it.name);
+      if (seen[k]) return;
+      seen[k] = 1; out.push(it.name);
+    });
+    return out;
+  };
+
+  /* 한 줄 기록 위 빠른 입력 칩 — 내가 자주 쓰는 6가지가 앞, 그다음 많이 쓴 것, 마지막에 대표 예시 */
+  HL.CORE_QUICK = ['순환운동', '뱃살운동', '엉덩이운동', '콧물', '코막힘', '허리 통증'];
+  HL.quickPresets = function () {
+    const m = HL.nameCounts();
+    const cnt = nm => (m[HL.learnKey(nm)] || {}).n || 0;
+    const core = HL.CORE_QUICK.map((nm, i) => ({ nm: nm, n: cnt(nm), i: i }))
+      .sort((a, b) => b.n - a.n || a.i - b.i).map(x => x.nm);
+    const extra = HL.topNames(null, 3, HL.CORE_QUICK);
+    const out = core.concat(extra);
+    const seen = {};
+    return out.filter(nm => { const k = HL.learnKey(nm); if (seen[k]) return false; seen[k] = 1; return true; })
+      .map(nm => ({ t: nm, l: nm }))
+      .concat([{ t: '아침 혈압 118/76', l: '아침 혈압 118/76' }]);
+  };
 
   /* ---------------- 몸 불편 관리 (v14) ---------------- */
   HL.ISSUE_STAGES = [
@@ -282,6 +422,8 @@ window.HL = window.HL || {};
     calFilter: [],
     calExpand: false,
     patTab: 'browse',
+    /* v26 — 내가 등록한 말 → 카테고리 (한 줄 기록 자동 분류 학습) */
+    learned: {},
     seeded: false
   });
 
@@ -458,7 +600,14 @@ window.HL = window.HL || {};
         issues: Array.isArray(s.issues) ? s.issues : [],
         calFilter: Array.isArray(s.calFilter) ? s.calFilter.filter(c => HL.CAT[c]) : [],
         calExpand: !!s.calExpand,
-        patTab: typeof s.patTab === 'string' ? s.patTab : 'browse'
+        patTab: typeof s.patTab === 'string' ? s.patTab : 'browse',
+        learned: (s.learned && typeof s.learned === 'object' && !Array.isArray(s.learned)) ? s.learned : {}
+      });
+      Object.keys(out.learned).forEach(k => {
+        const it = out.learned[k];
+        if (!it || typeof it !== 'object' || !HL.CAT[it.cat]) { delete out.learned[k]; return; }
+        it.name = String(it.name || '').slice(0, 40);
+        if (!it.name) delete out.learned[k];
       });
       out.issues.forEach(it => {
         if (!it || typeof it !== 'object') return;

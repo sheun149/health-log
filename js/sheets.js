@@ -48,7 +48,7 @@
   let draftPhotoUrl = null;
 
   function presetsFor(cat) {
-    return cat === 'symptom' ? HL.SYMPTOM_PRESET
+    const base = cat === 'symptom' ? HL.SYMPTOM_PRESET
       : cat === 'exercise' ? HL.EXERCISE_PRESET
       : cat === 'food' ? HL.FOOD_PRESET
       : cat === 'caffeine' ? HL.CAFFEINE_PRESET
@@ -56,6 +56,9 @@
       : cat === 'weight' ? HL.WEIGHT_PRESET
       : cat === 'sleep' ? HL.SLEEP_PRESET
       : cat === 'hospital' ? HL.HOSPITAL_PRESET : [];
+    /* v26 — 내가 많이 기록한 이름이 앞, 아직 안 쓴 기본 항목은 뒤에 기본 순서대로 */
+    if (HL.presetOrder && HL.LEARN_CATS.indexOf(cat) !== -1) return HL.presetOrder(cat, base).slice(0, 16);
+    return base;
   }
 
   function photoPreview() {
@@ -191,7 +194,7 @@
         name: e.name || '', intensity: e.intensity || '보통', food: e.cat === 'food' ? (/야식/.test(e.detail || '') ? '야식' : '식사') : '야식',
         sys: e.sys || '', dia: e.dia || '', pulse: e.pulse || '',
         rx: e.rx || '', cost: e.cost || '', next: e.next || '', memo: e.memo || '',
-        detail: e.detail || '', tags: (e.tags || []).slice(), origName: e.name || '',
+        detail: e.detail || '', tags: (e.tags || []).slice(), origName: e.name || '', origCat: e.cat,
         weight: e.weight != null ? e.weight : '', muscle: e.muscle != null ? e.muscle : '',
         fatPct: e.fatPct != null ? e.fatPct : '', fatMass: e.fatMass != null ? e.fatMass : '',
         visceral: e.visceral != null ? e.visceral : '',
@@ -302,7 +305,7 @@
     const C = HL.CAT[cat];
     const e = {
       id: draft.id || HL.uid('e'), date, time, cat, name,
-      tags: (draft.id && draft.tags && draft.tags.length && name === draft.origName) ? draft.tags.slice() : [C.label],
+      tags: (draft.id && draft.origCat === cat && draft.tags && draft.tags.length && name === draft.origName) ? draft.tags.slice() : [C.label],
       detail: '', intensity: '', src: 'sheet', memo: $('#fMemo').value.trim()
     };
     if (cat === 'bp') { e.sys = sys; e.dia = dia; if (pulse) e.pulse = pulse; e.tags = ['혈압']; }
@@ -370,6 +373,8 @@
     HL.state.month = date.slice(0, 7);
     HL.state.selected = date;
     HL.state.newIds = [e.id];
+    /* v26 — 이 말을 이 카테고리로 기억해 둔다 → 다음 한 줄 기록부터 자동으로 그 카테고리로 */
+    if (name && HL.LEARN_CATS.indexOf(cat) !== -1 && HL.dictCatOf(name) !== cat) HL.learnWord(name, cat);
     HL.save(true);
     HL.closeSheets();
     HL.renderAll();
@@ -944,6 +949,7 @@
   function renderSettings() {
     const s = HL.state;
     const ps = HL.periods().slice().reverse();
+    const learned = HL.learnedList();
     $('#setBody').innerHTML =
       '<div class="set-sec"><h3>앱 이름</h3>' +
       '<div class="set-row"><label class="fcol"><input id="setName" type="text" value="' + esc(s.name) + '" placeholder="예: ' + HL.NAME + '" maxlength="12" /></label>' +
@@ -989,6 +995,15 @@
       '<p class="set-note">운동 허브 앱 → <b>⚙ 설정</b>의 <b>동기화(Supabase)</b>에 있는 Project URL · anon key · 방 코드를 그대로 넣으면 돼요. 운동 허브 쪽에 방을 먼저 만들어 둬야 해요.</p>' +
       '<p class="set-note">운동 허브 기록은 <b>이 앱에서만</b> 지울 수 있고 되돌릴 수도 있어요. 운동 허브 쪽 기록은 그대로 남습니다. anon key는 가족만 쓰는 방 코드와 함께 두세요.</p></div>' +
 
+      '<div class="set-sec" id="learnEditor"><h3>한 줄 기록 자동 분류 <span class="n">' + learned.length + '개</span></h3>' +
+      (learned.length
+        ? '<div class="chip-edit">' + learned.slice(0, 12).map(it =>
+          '<span class="ce">' + esc(it.name) + ' <em>' + esc((HL.CAT[it.cat] || {}).short || '') + '</em>' +
+          '<button type="button" data-learn-del="' + esc(it.key) + '" aria-label="' + esc(it.name) + ' 잊기">✕</button></span>').join('') + '</div>' +
+          '<p class="set-note">' + (learned.length > 12 ? '앞의 12개만 보여요 · ' : '') + '배운 말 <b>' + learned.length + '개</b>를 기억하고 있어요.</p>'
+        : '<p class="set-note" style="margin:0">아직 배운 말이 없어요. <b>직접 추가</b>에서 새 항목을 등록하면 그 말을 기억해 두고, 다음 한 줄 기록부터 같은 카테고리로 넣어요.</p>') +
+      '<p class="set-note">예: <b>엉덩이 운동</b>을 운동으로 저장하면, 다음부터 “엉덩이 운동”만 써도 운동으로 기록돼요.</p></div>' +
+
       '<div class="set-sec"><h3>데이터 백업</h3>' +
       '<div class="data-grid">' +
       '<button class="btn" id="btnExport" type="button">JSON 내보내기</button>' +
@@ -1030,6 +1045,14 @@
       const n = b.getAttribute('data-supp-del');
       suppDraft = suppDraft.filter(x => x !== n);
       renderSettings();
+    }));
+    /* v26 — 배운 말 하나를 잊는다 */
+    HL.$$('#setBody [data-learn-del]').forEach(b => b.addEventListener('click', () => {
+      const k = b.getAttribute('data-learn-del');
+      const it = HL.learnedMap()[k];
+      HL.learnForget(k);
+      HL.save(true); renderSettings();
+      HL.toast((it ? it.name : '그 말') + ' 다시 배우지 않아요');
     }));
     $('#suppSave').addEventListener('click', () => {
       const today = HL.today();
@@ -1087,6 +1110,16 @@
           }
           if (Array.isArray(data.calFilter)) HL.state.calFilter = data.calFilter.filter(c => HL.CAT[c]);
           if (typeof data.calExpand === 'boolean') HL.state.calExpand = data.calExpand;
+          /* v26 — 학습한 말도 같이 되살린다 */
+          if (data.learned && typeof data.learned === 'object' && !Array.isArray(data.learned)) {
+            const keep = {};
+            Object.keys(data.learned).forEach(k => {
+              const it = data.learned[k];
+              if (!it || typeof it !== 'object' || !HL.CAT[it.cat] || !it.name) return;
+              keep[k] = { name: String(it.name).slice(0, 40), cat: it.cat, at: it.at || 0, n: it.n || 1 };
+            });
+            HL.state.learned = keep;
+          }
           if (data.name) HL.state.name = String(data.name).slice(0, 12);
           if (HL.migrate) HL.migrate(HL.state);
           HL.save(true); HL.renderAll(); renderSettings();
@@ -1180,7 +1213,9 @@
       name: HL.state.name, entries: HL.state.entries,
       supp: HL.state.supp, suppLog: HL.state.suppLog, cycle: HL.state.cycle,
       checkups: HL.state.checkups || [], files: HL.state.files || [],
-      issues: HL.state.issues || [], calFilter: HL.state.calFilter || [], calExpand: !!HL.state.calExpand
+      issues: HL.state.issues || [], calFilter: HL.state.calFilter || [], calExpand: !!HL.state.calExpand,
+      /* v26 — 한 줄 기록 자동 분류 학습(내가 등록한 말 → 카테고리)도 함께 백업 */
+      learned: HL.state.learned || {}
     };
     const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -1198,9 +1233,12 @@
     $('#catPick').addEventListener('click', ev => {
       const b = ev.target.closest('[data-cat]');
       if (!b) return;
-      draft.cat = b.getAttribute('data-cat');
-      draft.name = '';
-      $('#fName').value = '';
+      const next = b.getAttribute('data-cat');
+      if (next === draft.cat) return;
+      /* v26 — 카테고리를 바꿔도 이미 적어 둔 이름은 남긴다.
+         (예: 메모로 들어간 '엉덩이 들기'를 운동으로 고칠 때 다시 적지 않게) */
+      draft.cat = next;
+      draft.name = $('#fName').value.trim();
       paintEntryForm();
     });
     $('#fChips').addEventListener('click', ev => {
