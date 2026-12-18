@@ -58,6 +58,24 @@
   function condBandText(e) {
     return '컨디션 ' + (HL.condOf(e) || '보통');
   }
+  /* v32 — 달력 띠에는 병원 상호명 대신 진료과만(한의원·정형외과·이비인후과 …).
+     긴 키워드를 먼저 매칭하고(한방병원→병원, 소아청소년과→소아과, 정형외과→외과 방지),
+     진료과 키워드가 전혀 없는 특이한 이름은 원래 이름 그대로 둔다.
+     하루 카드·병원 이력·상세 시트는 원래 입력한 병원명을 그대로 보여 준다. */
+  const HOSP_DEPT_KEYS = [
+    '한방병원', '한의원', '정형외과', '이비인후과', '산부인과', '피부과',
+    '소아청소년과', '소아과', '신경외과', '신경과', '정신건강의학과', '정신과',
+    '가정의학과', '재활의학과', '마취통증의학과', '통증의학과', '비뇨의학과', '비뇨기과',
+    '성형외과', '흉부외과', '치과', '안과', '내과', '외과',
+    '건강검진센터', '검진센터', '대학병원', '종합병원', '병원', '의원', '클리닉'
+  ];
+  function hospitalBandText(e) {
+    const n = String(e.name || '');
+    for (let i = 0; i < HOSP_DEPT_KEYS.length; i++) {
+      if (n.indexOf(HOSP_DEPT_KEYS[i]) !== -1) return HOSP_DEPT_KEYS[i];
+    }
+    return e.name || HL.entryLabel(e);
+  }
   /* v31 — 같은 날 같은 카테고리에서 표시 문구가 똑같은 기록이 여러 번이면
      달력 띠에서는 한 줄로 합쳐 `순환운동 ×2`처럼 반복 횟수를 붙인다(첫 등장 자리에).
      이름 기반 항목에서만 합치고 혈압·수면·체중·컨디션처럼 값이 다른 띠는 합치지 않는다. */
@@ -97,6 +115,7 @@
     }
     if (e.cat === 'condition') return { cat: 'condition', text: condBandText(e), cond: true };
     if (e.cat === 'food') return { cat: 'food', text: foodBandText(e), food: true };
+    if (e.cat === 'hospital') return { cat: 'hospital', text: hospitalBandText(e) };
     return { cat: e.cat, text: e.name || HL.entryLabel(e) };
   }
   /* v19 — 잠든 날짜에만 보여 주는 취침 띠 (기록 자체는 기상일에 하나) */
@@ -138,7 +157,7 @@
     }
     /* v28 — 수현님이 지정한 순서: 수면 → 병원 → 컨디션 → 증상 → 운동 → 식사 → 카페인 → (약·메모) → 체중 → 혈압 */
     const hosp = list.filter(e => e.cat === 'hospital')[0];
-    if (hosp) out.push({ cat: 'hospital', text: hosp.name });
+    if (hosp) out.push({ cat: 'hospital', text: hospitalBandText(hosp) });
     const cond = list.filter(e => e.cat === 'condition').slice(-1)[0];
     if (cond) out.push({ cat: 'condition', text: condBandText(cond), cond: true });
     const sym = list.filter(e => e.cat === 'symptom' && e.name !== '수면');

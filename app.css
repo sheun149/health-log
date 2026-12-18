@@ -259,7 +259,20 @@ a { color: inherit; }
 /* ---------------- day card ---------------- */
 .day-card { padding: 14px 14px 9px; }
 .day-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.tl-date { font-size: 15px; font-weight: 800; letter-spacing: -.035em; display: flex; align-items: center; gap: 6px; }
+.day-head-l { flex: 1 1 auto; min-width: 0; }
+.day-head-r { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; margin-top: 1px; }
+.tl-date { font-size: 15px; font-weight: 800; letter-spacing: -.035em; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.day-head-r .tl-count { margin-top: 0; }
+/* v32 — 하루 카드 맨 아래 '이 날 기록 직접 추가'를 날짜 오른쪽 컴팩트 버튼으로 */
+.day-add {
+  display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto;
+  height: 24px; padding: 0 9px 0 6px; border-radius: 999px;
+  background: var(--ink); color: #fff; white-space: nowrap;
+  font-size: 10.5px; font-weight: 800; letter-spacing: -.025em;
+  transition: background .15s, transform .15s;
+}
+.day-add svg { width: 11px; height: 11px; }
+.day-add:active { transform: scale(.96); background: #35323F; }
 .today-chip { font-size: 9.5px; font-weight: 800; color: #fff; background: var(--ink); padding: 3px 6px; border-radius: 5px; letter-spacing: 0; }
 .tl-sub { font-size: 11px; font-weight: 600; color: var(--ink-3); margin-top: 3px; letter-spacing: -.01em; }
 .tl-cats { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
@@ -344,15 +357,6 @@ a { color: inherit; }
 .empty { text-align: center; padding: 18px 8px 16px; }
 .empty p { font-size: 12px; font-weight: 700; color: var(--ink-3); letter-spacing: -.02em; margin: 0; }
 .empty small { display: block; font-size: 10.5px; color: var(--ink-4); margin-top: 5px; font-weight: 600; }
-
-.add-row {
-  width: 100%; margin-top: 6px; padding: 9px;
-  display: flex; align-items: center; justify-content: center; gap: 5px;
-  font-size: 11px; font-weight: 800; color: var(--ink-3); letter-spacing: -.02em;
-  border-top: 1px dashed var(--line); border-radius: 0 0 12px 12px;
-}
-.add-row svg { width: 12px; height: 12px; }
-.add-row:active { color: var(--ink); }
 
 .foot-note { text-align: center; font-size: 10px; font-weight: 600; color: var(--ink-4); margin: 14px 0 4px; letter-spacing: -.01em; }
 
