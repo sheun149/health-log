@@ -243,7 +243,8 @@ window.HL = window.HL || {};
       if (e.src === 'sample') return;          /* 샘플 기록의 말까지 배우지는 않는다 */
       const key = HL.learnKey(e.name);
       if (!key || key.length < 2 || m[key]) return;
-      if (HL.dictCatOf(e.name) === e.cat) return;
+      /* 사전이 아는 말은 사전을 따른다 — 예전에 잘못 남긴 카테고리까지 굳히지 않게 */
+      if (HL.dictCatOf(e.name)) return;
       m[key] = { name: String(e.name).trim().slice(0, 40), cat: e.cat, at: 0, n: 1 };
       added++;
     });
