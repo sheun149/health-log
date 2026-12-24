@@ -1438,11 +1438,11 @@ a { color: inherit; }
 .day-rows { margin-top: 6px; }
 .day-rows .orow {
   display: grid; grid-template-columns: 48px minmax(0, 1fr);
-  align-items: center; column-gap: 8px; padding: 7px 0;
+  align-items: center; column-gap: 8px; padding: 5px 0;
 }
-.day-rows .orow + .orow { border-top: 1px solid #F2F0F4; }
-.day-rows .orow:first-child { padding-top: 3px; }
-.day-rows .orow:last-child { padding-bottom: 4px; }
+.day-rows .ir + .ir { border-top: 1px solid #F2F0F4; }
+.day-rows .ir:first-child > .orow { padding-top: 3px; }
+.day-rows .ir:last-child > .orow { padding-bottom: 4px; }
 .day-rows .olab {
   display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
   font-size: 10px; font-weight: 800; color: #2B2833; letter-spacing: .005em;
@@ -1700,4 +1700,91 @@ html, body { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 .grid.xall .bands .b.sx { display: block; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
 .grid.xall .bands .b.sx b, .grid.xall .bands .b.sx i {
   display: inline; overflow: visible; text-overflow: clip; white-space: normal;
+}
+
+/* =========================================================
+   바디체크 v35 — 하루 카드 1안 · 인라인 + 칩 확장형
+   늘 10줄(영양제 → 수면 → 병원 → 컨디션 → 증상 → 운동 → 식사 → 카페인 → 체중 → 혈압)
+   기록 없는 줄은 「기록 없음」 + 오른쪽 + 버튼 · 누르면 그 줄 아래 1줄 인라인 패널(하나만)
+   ========================================================= */
+.day-rows .orow.hasadd { grid-template-columns: 48px minmax(0, 1fr) 24px; column-gap: 8px; }
+.day-rows .orow.cond-row { grid-template-columns: 48px minmax(0, 1fr); column-gap: 8px; }
+.day-rows .iadd {
+  width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  border: 1px solid #E4E2E7; background: #fff; color: var(--ink-3); flex: 0 0 auto;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.day-rows .iadd .ico { width: 10px; height: 10px; display: block; }
+.day-rows .iadd:active { transform: scale(.94); }
+.day-rows .iadd.on { background: var(--t, #FEF1E7); color: var(--d, #A9531F); border-color: transparent; }
+.day-rows .iempty { font-size: 10px; font-weight: 600; color: var(--ink-3); letter-spacing: -.01em; }
+
+/* 영양제 체크 칩 — 민트 체크 동그라미 */
+.day-rows .obtn.supbtn { gap: 3px; padding: 0 7px 0 5px; }
+.day-rows .obtn.supbtn .ck {
+  width: 11px; height: 11px; border-radius: 50%; border: 1.4px solid #C9C5D1;
+  display: inline-grid; place-items: center; flex: 0 0 auto; font-style: normal;
+}
+.day-rows .obtn.supbtn.on { background: #E6F7F1; border-color: rgba(79, 195, 168, .5); color: #147A65; font-weight: 800; }
+.day-rows .obtn.supbtn.on .ck { background: #4FC3A8; border-color: #4FC3A8; }
+.day-rows .obtn.supbtn.on .ck::after {
+  content: ''; width: 5px; height: 2.6px; border-left: 1.4px solid #fff; border-bottom: 1.4px solid #fff;
+  transform: rotate(-45deg) translate(.4px, -.4px);
+}
+
+/* 줄 바로 아래 1줄 인라인 패널 */
+.day-rows .ipanel {
+  margin: 1px 0 6px 48px; display: flex; align-items: center; gap: 4px;
+  padding: 5px 6px; background: var(--paper); border: 1px solid var(--line-soft);
+  border-radius: 11px; min-height: 40px;
+}
+.day-rows .ipanel .pin {
+  flex: 1 1 60px; min-width: 0; width: 100%; height: 30px; border: 0; border-radius: 7px;
+  background: #fff; padding: 0 7px; color: var(--ink); outline: none;
+  letter-spacing: -.02em; box-shadow: inset 0 0 0 1px #E6E4E9;
+}
+.day-rows .ipanel .pin::placeholder { color: #B5B1BC; font-size: 10.5px; }
+.day-rows .ipanel .pin:focus { box-shadow: inset 0 0 0 1.5px #B9B3A9; }
+.day-rows .ipanel .pin.num { flex: 0 0 52px; text-align: center; padding: 0 4px; }
+.day-rows .ipanel .pin.time { flex: 0 0 64px; width: 64px; padding: 0 1px; text-align: center; }
+.day-rows .plab {
+  display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto;
+  font-size: 9px; font-weight: 800; color: var(--ink-3); letter-spacing: -.02em; white-space: nowrap;
+}
+.day-rows .pgo {
+  flex: 0 0 auto; height: 30px; padding: 0 9px; border-radius: 999px;
+  background: var(--ink); color: #fff; font-size: 10px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap;
+}
+.day-rows .pgo:active { transform: scale(.96); }
+.day-rows .pchips {
+  flex: 1 1 80px; min-width: 0; display: flex; align-items: center; gap: 3px;
+  overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.day-rows .pchips::-webkit-scrollbar { display: none; }
+.day-rows .pchip {
+  flex: 0 0 auto; height: 24px; padding: 0 7px; border-radius: 999px;
+  border: 1px solid #E2E0E6; background: #fff; font-size: 9.5px; font-weight: 700;
+  color: var(--ink-2); letter-spacing: -.02em; white-space: nowrap;
+  display: inline-flex; align-items: center;
+}
+.day-rows .pchip.on { background: var(--t, #ECEAEF); border-color: transparent; color: var(--d, #2E2B33); font-weight: 800; }
+.day-rows .pint { flex: 0 0 auto; display: flex; gap: 2px; }
+.day-rows .pint button {
+  height: 24px; min-width: 20px; padding: 0 4px; border-radius: 6px; background: #fff;
+  border: 1px solid #E2E0E6; font-size: 9.5px; font-weight: 800; color: var(--ink-3);
+  letter-spacing: -.03em; white-space: nowrap;
+}
+.day-rows .pint button.on { background: var(--t, #FEF1E7); color: var(--d, #A9531F); border-color: transparent; }
+.day-rows .punit, .day-rows .pslash { flex: 0 0 auto; font-size: 10px; font-weight: 800; color: var(--ink-3); }
+@media (max-width: 375px) {
+  .day-rows .ipanel { margin-left: 44px; gap: 3px; padding: 5px 5px; }
+  .day-rows .ipanel .pin.time { flex: 0 0 58px; width: 58px; }
+  .day-rows .pgo { padding: 0 7px; }
+}
+@media (max-width: 348px) {
+  .day-rows .orow.hasadd { grid-template-columns: 44px minmax(0, 1fr) 22px; column-gap: 6px; }
+  .day-rows .iadd { width: 22px; height: 22px; }
+  .day-rows .ipanel { margin-left: 40px; }
+  .day-rows .plab { font-size: 8.4px; }
+  .day-rows .ipanel .pin.time { flex: 0 0 52px; width: 52px; }
 }

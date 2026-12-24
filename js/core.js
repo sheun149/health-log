@@ -107,6 +107,9 @@ window.HL = window.HL || {};
     { cat: 'exercise', words: ['푸시업', '팔굽혀펴기', '푸쉬업'], name: '푸시업', tags: ['운동', '근력'] },
 
     /* 증상 · 컨디션 */
+    /* v35 — '기상 후 콧물'은 수면 기록 유무와 상관없이 일반 '콧물'과 별도 증상으로 남긴다 */
+    { cat: 'symptom', words: ['기상 후 콧물', '기상후 콧물', '기상후콧물', '기상 직후 콧물', '기상직후 콧물', '기상직후콧물',
+      '일어나자마자 콧물', '일어나자마자콧물', '아침 콧물', '아침콧물'], name: '기상 후 콧물', tags: ['콧물', '비염', '기상'] },
     { cat: 'symptom', words: ['눈 가려움', '눈가려움', '눈 간지', '눈이 간지', '눈 간지러', '눈시림', '눈 시림', '눈이 시', '눈 붓'], name: '눈 가려움', tags: ['눈가려움', '알레르기'] },
     { cat: 'symptom', words: ['코막힘', '코 막힘', '코가 막', '코막혀', '코 막혀', '코가 막혀', '코 답답'], name: '코막힘', tags: ['코막힘', '비염'] },
     { cat: 'symptom', words: ['재채기'], name: '재채기', tags: ['재채기', '비염'] },
@@ -161,7 +164,10 @@ window.HL = window.HL || {};
     { cat: 'food', words: ['치킨'], name: '치킨', tags: ['야식', '튀김'] },
     { cat: 'food', words: ['라면'], name: '라면', tags: ['야식', '밀가루'] },
     { cat: 'food', words: ['빵', '케이크', '과자'], name: '빵', tags: ['야식', '밀가루', '당'] },
-    { cat: 'food', words: ['피자', '햄버거'], name: '패스트푸드', tags: ['야식', '밀가루'] },
+    /* v35 — 햄버거·피자도 원래 음식 이름 그대로 남긴다(패스트푸드로 뭉개지 않는다) */
+    { cat: 'food', words: ['햄버거'], name: '햄버거', tags: ['야식', '밀가루'] },
+    { cat: 'food', words: ['피자'], name: '피자', tags: ['야식', '밀가루'] },
+    { cat: 'food', words: ['패스트푸드'], name: '패스트푸드', tags: ['야식', '밀가루'] },
     { cat: 'food', words: ['야식'], name: '야식', tags: ['야식'] },
     { cat: 'food', words: ['외식'], name: '외식', tags: ['외식'] },
     /* v28 — 식사·야식 안의 종류(식사 · 외식 · 야식)는 여러 개 고를 수 있는 태그 */
@@ -189,9 +195,9 @@ window.HL = window.HL || {};
     { cat: 'hospital', words: ['병원', '진료', '검진'], name: '병원', tags: ['병원'] }
   ];
 
-  HL.SYMPTOM_PRESET = ['콧물', '코막힘', '허리 통증', '눈 가려움', '유독 피로', '졸림', '불면', '어깨 담', '두통', '소화불편', '어지럼'];
+  HL.SYMPTOM_PRESET = ['콧물', '코막힘', '기상 후 콧물', '허리 통증', '눈 가려움', '유독 피로', '졸림', '불면', '어깨 담', '두통', '소화불편', '어지럼'];
   HL.EXERCISE_PRESET = ['순환운동', '뱃살운동', '엉덩이운동', '산전필테', '산책', '필라테스', '스트레칭'];
-  HL.FOOD_PRESET = ['떡볶이', '곱창', '차이나', '치킨', '라면', '빵', '야식', '외식'];
+  HL.FOOD_PRESET = ['떡볶이', '곱창', '차이나', '치킨', '라면', '빵', '햄버거', '피자', '야식', '외식'];
   HL.CAFFEINE_PRESET = ['아메리카노', '디카페인 라떼', '녹차'];
   HL.MED_PRESET = ['소청룡탕', '쌍화탕', '약'];
   HL.HOSPITAL_PRESET = ['한의원', '이비인후과', '산부인과', '내과', '병원'];
@@ -260,7 +266,32 @@ window.HL = window.HL || {};
     if (/외식/.test(t)) out.push('외식');
     if (/야식|밤|자기 전|늦게/.test(t)) out.push('야식');
     if (!out.length) out.push('식사');
+    return HL.sortFoodKinds(out);
+  };
+  /* v35 — 식사 종류 태그를 늘 같은 순서(식사 · 외식 · 야식)로, 중복은 한 번만 */
+  HL.sortFoodKinds = function (list) {
+    const seen = {}, out = [];
+    (Array.isArray(list) ? list : []).forEach(t => {
+      if (HL.FOOD_KINDS.indexOf(t) === -1 || seen[t]) return;
+      seen[t] = 1; out.push(t);
+    });
+    out.sort((a, b) => HL.FOOD_KINDS.indexOf(a) - HL.FOOD_KINDS.indexOf(b));
     return out;
+  };
+  /* v35 — 식사 표시는 「태그 · 음식 이름」 순서: '외식 · 햄버거', '야식 · 떡볶이'
+     (달력 띠·하루 카드 칩 모두 이 글자를 쓴다. 음식 이름이 곧 태그인 경우는 한 번만) */
+  HL.foodLabel = function (e) {
+    if (!e || e.cat !== 'food') return '';
+    const name = String(e.name || '').trim();
+    const tags = HL.sortFoodKinds(HL.foodTagsOf(e));
+    const isKindName = HL.FOOD_KINDS.indexOf(name) !== -1;
+    const rest = tags.filter(t => t !== name);
+    if (isKindName) {
+      const out = [name].concat(rest);
+      return out.join(' · ');
+    }
+    const out = rest.concat(name ? [name] : []);
+    return out.join(' · ') || name || '식사';
   };
 
   /* ---------------- v29 — 병원 '방문 이유'(reasons) 도우미 -------------

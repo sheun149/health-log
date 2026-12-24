@@ -317,9 +317,33 @@
     return null;
   }
 
+  /* v35 — 단위 없이 숫자만 말해도 체중으로: "55.4", "56" (30~150)
+     혈압(118에 76)·운동 무게(스쿼트 60kg)·시간·분·개수와 헷갈리지 않게 단위와 운동말 주변은 거른다. */
+  const STANDALONE_UNIT_W = /^\s*(?:분|시간|잔|개|회|번|세트|set|원|%|퍼센트|살|명|일|개월|시|월|년|kg|㎏|킬로|g|ml|L|mmHg|bpm|걸음|kcal|칼로리|도|℃|°C)/i;
+  function standaloneWeight(text) {
+    const re = /(?:^|[^\d.])(\d{2,3}(?:\.\d{1,2})?)(?![\d.])/g;
+    let m;
+    while ((m = re.exec(text))) {
+      const raw = m[1];
+      const v = +raw;
+      if (!(v >= 30 && v <= 150)) continue;
+      const at = m.index + (m[0].length - raw.length);
+      const before = text.slice(Math.max(0, at - 8), at);
+      const after = text.slice(at + raw.length, Math.min(text.length, at + raw.length + 10));
+      if (STANDALONE_UNIT_W.test(after)) continue;
+      if (KG_OTHER_W.test(before)) continue;
+      if (/체온|온도|혈당|맥박|심박|수축|이완/.test(before)) continue;
+      if (/[:/]\s*$/.test(before) || /^\s*[:/]/.test(after)) continue;
+      return { value: v, raw: raw };
+    }
+    return null;
+  }
+
   function weightIn(text) {
     const unit = unitWeight(text);
-    if (!/(체중|몸무게|인바디|체지방|골격근|내장지방)/.test(text) && !unit) return null;
+    const kw = /(체중|몸무게|인바디|체지방|골격근|내장지방)/.test(text);
+    const standalone = (!unit && !kw) ? standaloneWeight(text) : null;
+    if (!kw && !unit && !standalone) return null;
     const out = {};
     let m = text.match(/(?:체중|몸무게)\s*(?:은|는|이|가|:)?\s*(\d{2,3}(?:\.\d{1,2})?)\s*(?:kg|㎏|킬로|키로)?/);
     if (m) out.weight = +m[1];
@@ -335,8 +359,10 @@
     if (m) out.fatMass = +m[1];
     m = text.match(/내장지방\s*(?:레벨|지수|등급)?\s*(?:은|는|이|가|:)?\s*(\d{1,2})/);
     if (m) out.visceral = +m[1];
-    /* v22 — 키워드로 못 잡았으면 단위만 보고 체중으로 */
+    /* v22 — 키워드로 못 잡았으면 단위만 보고 체중으로
+       v35 — 단위 없는 단독 숫자(30~150)도 체중으로 */
     if (out.weight == null && unit) { out.weight = unit.value; out.unitRaw = unit.raw; }
+    if (out.weight == null && standalone) { out.weight = standalone.value; out.raw = standalone.raw; }
     if (out.weight != null && !(out.weight >= 25 && out.weight <= 220)) delete out.weight;
     if (out.muscle != null && !(out.muscle >= 5 && out.muscle <= 90)) delete out.muscle;
     if (out.fatPct != null && !(out.fatPct >= 3 && out.fatPct <= 65)) delete out.fatPct;
@@ -521,6 +547,20 @@
 
     let rest = raw;
 
+    /* v35 — '기상 후 콧물'은 수면 기록 유무와 상관없이 별도 증상 이름으로 남긴다.
+       수면 처리(기상·일어나… 말 정리)가 이 말을 지우지 않게 잠깐 자리표시로 바꿔 두고,
+       조각내기 직전에 원래 말로 되돌린다. */
+    const WAKE_RHIN_RE = /(기상\s*직후\s*콧물|기상\s*후\s*콧물|일어나자마자\s*콧물|아침\s*콧물)/g;
+    const wakeRhinSaved = [];
+    rest = rest.replace(WAKE_RHIN_RE, m => {
+      const flat = m.replace(/\s+/g, '');
+      const canon = /직후/.test(flat) ? '기상 직후 콧물' : /^기상/.test(flat) ? '기상 후 콧물'
+        : /^일어나자마자/.test(flat) ? '일어나자마자 콧물' : '아침 콧물';
+      const mark = '\uE000' + wakeRhinSaved.length + '\uE001';
+      wakeRhinSaved.push(canon);
+      return mark;
+    });
+
     /* --- 생리 주기 --- */
     if (/생리/.test(raw)) {
       if (/(생리[^\s]{0,4}(끝|종료|마지막|끝났|끝남)|생리\s*끝)/.test(raw)) res.period = 'end';
@@ -563,10 +603,13 @@
         time: parseTime(raw),
         timeStated: /(\d{1,2})\s*시(?!간)/.test(raw) || /\d{1,2}:\d{2}/.test(raw)
       });
-      /* v22 — 단위만 보고 잡은 체중(`60kg`·`58.4킬로`)은 그 토큰만 정확히 걷어 낸다 */
+      /* v22 — 단위만 보고 잡은 체중(`60kg`·`58.4킬로`)은 그 토큰만 정확히 걷어 낸다.
+         v35 — 단위 없이 단독 숫자로 잡은 체중(`55.4`)도 그 숫자만 걷어 낸다. */
       if (wt.unitRaw) {
         const escUnit = String(wt.unitRaw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         weightRest = weightRest.replace(new RegExp(escUnit, 'i'), ' ');
+      } else if (wt.raw) {
+        weightRest = weightRest.replace(String(wt.raw), ' ');
       }
       weightRest = weightRest
         .replace(/(?:체중|몸무게)\s*(?:은|는|이|가|:)?\s*\d{2,3}(?:\.\d{1,2})?\s*(?:kg|㎏|킬로|키로)?/g, ' ')
@@ -643,10 +686,20 @@
     }
     if (!suppItems.length && /영양제/.test(raw) && !res.items.length) res.suppAll = true;
 
+    /* 분리한 '기상 후 콧물' 말을 되돌린다 (그 뒤 사전 매칭에서 별도 증상 이름으로 잡힌다) */
+    if (wakeRhinSaved.length) wakeRhinSaved.forEach((p, i) => { rest = rest.split('\uE000' + i + '\uE001').join(p); });
+
     /* --- 조각내서 사전 매칭 --- */
     /* '아프고·결리고'처럼 증상 말줄기에 붙는 어미는 경계에서 빼 둔다 —
        '목 아프고'가 '목 '으로 잘리면 '목 아프'를 못 찾는다. (사전에 어미형 단어를 넣어 처리) */
     const SPLIT = /\s*(?:[,、·\n]|그다음|다음에|그리고|이랑|하고|하구|해서|했는데|했어|였어|있고|나고|갔고|먹고|먹구|마시고|마시구|더니|및|또|랑)\s*/g;
+    /* v35 — 식사 종류 태그(식사·외식·야식)는 한 조각이 아니라 문장 전체 기준으로 모은다.
+       "외식, 햄버거" · "햄버거, 외식" · "외식하고 햄버거" 모두 '외식 · 햄버거' 1건으로,
+       "외식, 외식"은 '외식' 1건만 남긴다. */
+    const allFoodHits = dictHits(rest).filter(h => h.d.cat === 'food');
+    const sentenceHasFoodName = allFoodHits.some(h => HL.FOOD_KINDS.indexOf(h.d.name) === -1);
+    const sentenceFoodKinds = allFoodHits.length ? HL.foodKindsFromText(rest) : null;
+    let kindOnlyTaken = false;
     const segs = rest.split(SPLIT);
     const now = HL.nowTime();
     const freeSegs = [];    /* v25 — 사전에 아무것도 안 걸린 조각 */
@@ -667,15 +720,23 @@
 
       /* v28 — 한 조각에 '외식'·'야식' 종류말과 음식 이름이 함께 있으면
          따로 기록을 만들지 않고 음식 기록의 종류 태그로 붙인다.
-         ("외식 떡볶이" → 떡볶이 하나에 외식 · "외식 야식" → 한 건에 두 태그) */
+         v35 — 문장 전체 기준: 다른 조각에 있어도 음식 이름이 있으면 종류말은 태그로만 쓰고,
+         종류말만 있으면 문장에서 한 번만 기록한다. */
       const foodHitInfos = [];
       hits.forEach((h, i) => { if (h.d.cat === 'food') foodHitInfos.push({ h: h, i: i, kind: HL.FOOD_KINDS.indexOf(h.d.name) !== -1 }); });
       let foodKindTags = null;
       if (foodHitInfos.length) {
-        const nonKind = foodHitInfos.filter(x => !x.kind);
-        foodKindTags = HL.foodKindsFromText(t);
-        if (nonKind.length) foodHitInfos.filter(x => x.kind).forEach(x => { hits[x.i].__drop = true; });
-        else foodHitInfos.slice(1).forEach(x => { hits[x.i].__drop = true; });
+        foodKindTags = sentenceFoodKinds || HL.foodKindsFromText(t);
+        if (sentenceHasFoodName) {
+          foodHitInfos.filter(x => x.kind).forEach(x => { hits[x.i].__drop = true; });
+        } else {
+          foodHitInfos.forEach(x => {
+            if (!x.kind) return;
+            if (kindOnlyTaken) hits[x.i].__drop = true;
+            else kindOnlyTaken = true;
+          });
+        }
+        if (!hits.some(h => !h.__drop)) return;   /* 종류말만 남아 이미 기록된 조각은 건너뛴다 */
       }
 
       res.matched = true;
@@ -804,6 +865,10 @@
         if (!same.time && it.time) same.time = it.time;
         if (!same.sleepStart && it.sleepStart) { same.sleepStart = it.sleepStart; same.sleepEnd = it.sleepEnd; }
         if (it.reasons && it.reasons.length) same.reasons = HL.normReasons((same.reasons || []).concat(it.reasons));
+        if (it.foodTags && it.foodTags.length) {
+          const mt = HL.sortFoodKinds((same.foodTags || []).concat(it.foodTags));
+          if (mt.length) same.foodTags = mt;
+        }
         if (it.intensity === '심함') same.intensity = '심함';
         else if (it.intensity && !same.intensity) same.intensity = it.intensity;
         if (it.quality && !same.quality) same.quality = it.quality;

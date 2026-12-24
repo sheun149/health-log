@@ -122,6 +122,21 @@
 
     /* v21 — 하루 카드 한 줄(영양제 버튼·스펙 · 생리 칩 · 기록 칩) 한 곳에서 받는다 */
     $('#dayRows').addEventListener('click', ev => {
+      /* v35 — 인라인 패널 열기/닫기 · 정도·식사 태그 선택 · 방문 이유·설침 토글 · 빠른 칩 · 저장 */
+      const inlineBtn = ev.target.closest('[data-inline]');
+      if (inlineBtn) { ev.stopPropagation(); HL.inlineToggle(inlineBtn.getAttribute('data-inline')); return; }
+      const sint = ev.target.closest('[data-sint]');
+      if (sint) { ev.stopPropagation(); HL.inlineSetIntensity(sint.getAttribute('data-sint')); return; }
+      const ftag = ev.target.closest('[data-foodtag]');
+      if (ftag) { ev.stopPropagation(); HL.inlineSetFoodTag(ftag.getAttribute('data-foodtag')); return; }
+      const r2 = ev.target.closest('[data-r2]');
+      if (r2) { ev.stopPropagation(); const on = r2.classList.toggle('on'); r2.setAttribute('aria-pressed', on ? 'true' : 'false'); return; }
+      const sulT = ev.target.closest('[data-toggle="sleep-sul"]');
+      if (sulT) { ev.stopPropagation(); const on = sulT.classList.toggle('on'); sulT.setAttribute('aria-pressed', on ? 'true' : 'false'); return; }
+      const quick = ev.target.closest('[data-quick]');
+      if (quick) { ev.stopPropagation(); HL.inlineQuick(quick.getAttribute('data-quick'), quick.getAttribute('data-name')); return; }
+      const act = ev.target.closest('[data-act]');
+      if (act) { ev.stopPropagation(); HL.inlineAct(act.getAttribute('data-act')); return; }
       const per = ev.target.closest('[data-per]');
       if (per) { ev.stopPropagation(); HL.periodRemove(HL.state.selected, per.getAttribute('data-per')); return; }
       if (ev.target.closest('[data-open-suppspec]')) { HL.openSuppPage(); return; }
@@ -138,6 +153,12 @@
       if (row) HL.openEntry({ id: row.getAttribute('data-id') });
     });
     $('#dayRows').addEventListener('keydown', ev => {
+      if (ev.key === 'Enter' && ev.target && ev.target.matches && ev.target.matches('.ipanel input')) {
+        const panel = ev.target.closest('.ipanel');
+        const actBtn = panel && panel.querySelector('[data-act]');
+        if (actBtn) { ev.preventDefault(); actBtn.click(); }
+        return;
+      }
       if (ev.key !== 'Enter' && ev.key !== ' ') return;
       const chip = ev.target.closest('.ochip[data-id]');
       if (!chip) return;
@@ -358,6 +379,10 @@
     hasAnyRecord: () => hasAnyRecord(),
     snapshotSafety: s => HL.snapshotSafety(s),
     foodTagsOf: e => HL.foodTagsOf(e),
+    foodLabel: e => HL.foodLabel(e),
+    inlineToggle: c => HL.inlineToggle(c),
+    inlineAct: a => HL.inlineAct(a),
+    inlineQuick: (c, n) => HL.inlineQuick(c, n),
     restoreSafety: () => HL.restoreSafety()
   };
 })(window.HL);
