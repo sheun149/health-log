@@ -124,7 +124,8 @@ window.HL = window.HL || {};
     { cat: 'symptom', words: ['두통', '머리 아', '머리아', '머리 아프', '머리아프', '머리 지끈', '머리지끈', '머리 깨질', '머리 욱신', '편두통'], name: '두통', tags: ['두통'] },
     { cat: 'symptom', words: ['허리 통증', '허리통증', '허리 아프', '허리아프', '허리가 아프', '허리 결림', '허리결림', '허리 결려', '허리가 결려', '허리 시큰', '허리시큰', '허리 뻐근', '허리뻐근', '요통', '디스크'], name: '허리 통증', tags: ['허리', '근육'] },
     { cat: 'symptom', words: ['유독 피로', '유독 피곤', '유독피로', '피로', '피곤', '기력', '무기력', '힘이 없', '기운이 없', '지침', '지친', '녹초', '몸살', '몸이 무거'], name: '유독 피로', tags: ['피로', '기력'] },
-    { cat: 'symptom', words: ['종일 졸', '종일졸', '하루 종일 졸', '너무 졸', '계속 졸', '자꾸 졸', '졸림', '졸려', '졸음', '낮잠', '잠이 쏟아'], name: '졸림', tags: ['졸림', '과다수면'] },
+    /* v38 — '낮잠'은 증상(졸림)이 아니라 수면(낮잠) 기록으로 따로 파싱한다 (parse.js napOf) */
+    { cat: 'symptom', words: ['종일 졸', '종일졸', '하루 종일 졸', '너무 졸', '계속 졸', '자꾸 졸', '졸림', '졸려', '졸음', '잠이 쏟아'], name: '졸림', tags: ['졸림', '과다수면'] },
     { cat: 'symptom', words: ['어지럼', '어지러', '현기증'], name: '어지럼', tags: ['어지럼'] },
     { cat: 'symptom', words: ['소화', '더부룩', '속쓰림', '속 쓰림', '속 쓰', '속쓰', '속 아', '속이 아', '체한', '체했', '체하', '배 아', '배아', '배 아프', '배아프', '설사', '변비'], name: '소화불편', tags: ['소화'] },
 
@@ -592,6 +593,16 @@ window.HL = window.HL || {};
   });
 
   /* ---------------- 수면 · 체중 도우미 ---------------- */
+  /* v38 — 수면 종류: 밤잠(night) · 낮잠(nap). sleepKind가 없는 예전 기록은 밤잠으로 본다. */
+  HL.sleepKindOf = function (e) {
+    if (!e || e.cat !== 'sleep') return 'night';
+    if (e.sleepKind === 'nap') return 'nap';
+    if (e.sleepKind === 'night') return 'night';
+    return (Array.isArray(e.tags) && e.tags.indexOf('낮잠') !== -1) ? 'nap' : 'night';
+  };
+  HL.isNapSleep = function (e) { return HL.sleepKindOf(e) === 'nap'; };
+  HL.sleepKindLabel = function (e) { return HL.isNapSleep(e) ? '낮잠' : '밤잠'; };
+  HL.sleepKindTags = function (kind) { return kind === 'nap' ? ['수면', '낮잠'] : ['수면']; };
   HL.hoursFromText = function (text) {
     const t = String(text || '');
     let m = t.match(/(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분)?/);
@@ -624,6 +635,14 @@ window.HL = window.HL || {};
      v19 — 기상 시간이 있으면 늘 `기상 07:00 · 7시간 30분`처럼 기상 시간과 수면 시간을 함께 보여 준다 */
   HL.sleepLabel = function (e) {        /* 칩 · 목록 · 토스트용 */
     const h = HL.sleepHours(e);
+    if (HL.isNapSleep(e)) {
+      /* v38 — 낮잠은 늘 '낮잠'을 앞에 붙여 밤잠과 구분한다: 낮잠 1시간 (14:00 → 15:00) */
+      const r = HL.sleepRange(e) || (e && e.sleepStart && !e.sleepEnd ? HL.fmtTime(e.sleepStart) : '');
+      if (h != null) return '낮잠 ' + HL.fmtHours(h) + (r ? ' (' + r + ')' : '');
+      if (r) return '낮잠 ' + r;
+      if (e && e.sleepEnd) return '낮잠 기상 ' + HL.fmtTime(e.sleepEnd);
+      return '낮잠';
+    }
     if (e && e.sleepEnd) {
       const t = '기상 ' + HL.fmtTime(e.sleepEnd);
       return h != null ? t + ' · ' + HL.fmtHours(h) : t;
@@ -638,6 +657,14 @@ window.HL = window.HL || {};
      시간이 있으면 시간을, 시간이 없으면 시각을 괄호에 붙인다. */
   HL.sleepBandParts = function (e) {
     const h = HL.sleepHours(e);
+    /* v38 — 달력 띠에서도 낮잠을 밤잠과 구분: 「낮잠 (40m)」 */
+    if (HL.isNapSleep(e)) {
+      let sub = '';
+      if (h != null) sub = '(' + HL.fmtHoursShort(h) + ')';
+      else if (e.sleepEnd) sub = '(' + String(HL.fmtTime(e.sleepEnd)).replace(/^0/, '') + ')';
+      else if (e.sleepStart) sub = '(' + String(HL.fmtTime(e.sleepStart)).replace(/^0/, '') + ')';
+      return { text: '낮잠', sub: sub, one: true, nap: true };
+    }
     if (e && e.quality === '설침') {
       let sub = '';
       if (h != null) sub = '(' + HL.fmtHoursShort(h) + ')';
@@ -732,21 +759,50 @@ window.HL = window.HL || {};
   HL.sleepStartsOn = function (date) {
     if (!date) return [];
     return (HL.state.entries || []).filter(e =>
-      e.cat === 'sleep' && e.sleepStart &&
+      e.cat === 'sleep' && !HL.isNapSleep(e) && e.sleepStart &&
       HL.sleepStartDateOf(e) === date && HL.sleepEndDateOf(e) !== date);
   };
-  /* date 하루의 수면 기록 (없으면 전날 새벽 기록까지) */
+  /* date 하루의 밤잠 기록 (v38 — 낮잠은 HL.sleepNapEntry) */
   HL.sleepEntry = function (date) {
-    const list = (HL.state.entries || []).filter(e => e.cat === 'sleep' && e.date === date);
+    const list = (HL.state.entries || []).filter(e => e.cat === 'sleep' && !HL.isNapSleep(e) && e.date === date);
+    return list.slice(-1)[0] || null;
+  };
+  /* v38 — date 하루의 마지막 낮잠 기록 */
+  HL.sleepNapEntry = function (date) {
+    const list = (HL.state.entries || []).filter(e => e.cat === 'sleep' && HL.isNapSleep(e) && e.date === date);
     return list.slice(-1)[0] || null;
   };
   HL.sleepBefore = function (date) {
     /* v17 — 기록은 깬 날짜에 남으므로 그날 기록을 먼저 본다 */
     return HL.sleepEntry(date) || HL.sleepEntry(HL.addDays(date, -1));
   };
+  /* v38 — 밤잠만: 평균·추이·패턴 계산에 낮잠을 섞지 않는다 */
   HL.sleepNights = function () {
-    return (HL.state.entries || []).filter(e => e.cat === 'sleep' && HL.sleepHours(e) != null)
+    return (HL.state.entries || []).filter(e => e.cat === 'sleep' && !HL.isNapSleep(e) && HL.sleepHours(e) != null)
       .sort((a, b) => (a.date + (a.time || '')) < (b.date + (b.time || '')) ? -1 : 1);
+  };
+  /* v38 — 낮잠 기록(시간이 있는 것) */
+  HL.sleepNaps = function () {
+    return (HL.state.entries || []).filter(e => e.cat === 'sleep' && HL.isNapSleep(e) && HL.sleepHours(e) != null)
+      .sort((a, b) => (a.date + (a.time || '')) < (b.date + (b.time || '')) ? -1 : 1);
+  };
+  /* v38 — 하루 수면 합계: 밤잠과 낮잠을 나눠 더한다 (예: 밤 6시간 20분 · 낮잠 1시간) */
+  HL.sleepDaySummary = function (date) {
+    const out = { night: 0, nap: 0, total: 0, nightN: 0, napN: 0, text: '' };
+    (HL.state.entries || []).forEach(e => {
+      if (!e || e.cat !== 'sleep' || e.date !== date) return;
+      const h = HL.sleepHours(e);
+      if (HL.isNapSleep(e)) { out.napN++; if (h != null) out.nap += h; }
+      else { out.nightN++; if (h != null) out.night += h; }
+    });
+    out.night = Math.round(out.night * 100) / 100;
+    out.nap = Math.round(out.nap * 100) / 100;
+    out.total = Math.round((out.night + out.nap) * 100) / 100;
+    const bits = [];
+    if (out.night > 0) bits.push('밤 ' + HL.fmtHours(out.night));
+    if (out.nap > 0) bits.push('낮잠 ' + HL.fmtHours(out.nap));
+    out.text = bits.join(' · ');
+    return out;
   };
   HL.weightEntries = function () {
     return (HL.state.entries || []).filter(e => e.cat === 'weight')
@@ -908,7 +964,8 @@ window.HL = window.HL || {};
       [-34, '15:00', 'symptom', '유독 피로', '오후부터 기운 없음', { tags: ['피로', '기력'], intensity: '보통' }],
       [-32, '10:20', 'symptom', '콧물', '맑은 콧물', { tags: ['콧물', '비염'], intensity: '보통' }],
       [-32, '11:30', 'hospital', '이비인후과', '비염약 3일분', { tags: ['병원', '비염'], rx: '코 점막 부종 · 비염약 3일분', cost: 12000, reasons: ['알레르기 비염'] }],
-      [-30, '15:30', 'symptom', '졸림', '낮잠 2시간', { tags: ['졸림', '과다수면'], intensity: '보통' }],
+      /* v38 — '낮잠 2시간'은 증상(졸림)이 아니라 낮잠 수면 기록으로 */
+      [-30, '15:30', 'sleep', '수면', '2시간', { nap: true, napStart: '13:30', napEnd: '15:30' }],
       [-27, '22:40', 'food', '떡볶이', '야식', { tags: ['야식', '밀가루', '매운맛'] }],
       [-26, '09:20', 'symptom', '눈 가려움', '눈을 자꾸 비빔', { tags: ['눈가려움', '알레르기'], intensity: '보통' }],
       [-24, '08:50', 'bp', '', '', { sys: 124, dia: 80, pulse: 78 }],
@@ -978,7 +1035,7 @@ window.HL = window.HL || {};
       [-1, '07:10', 'sleep', '수면', '4시간 40분', { tags: ['수면'] }],
       [-1, '08:10', 'med', '소청룡탕', '6일째', { tags: ['한약'] }],
       [-1, '08:40', 'symptom', '눈 가려움', '눈을 자꾸 비빔', { tags: ['눈가려움', '알레르기'], intensity: '보통' }],
-      [-1, '13:30', 'symptom', '졸림', '낮잠 3시간', { tags: ['졸림', '과다수면'], intensity: '심함' }],
+      [-1, '16:30', 'sleep', '수면', '3시간', { nap: true, napStart: '13:30', napEnd: '16:30' }],
       [-1, '22:20', 'food', '떡볶이', '야식', { tags: ['야식', '밀가루', '매운맛'] }],
       [0, '08:10', 'med', '소청룡탕', '7일째 · 마지막 날', { tags: ['한약'] }],
       [0, '08:15', 'bp', '', '', { sys: 118, dia: 76, pulse: 71 }],
@@ -1003,6 +1060,11 @@ window.HL = window.HL || {};
       if (r[2] === 'bp') { e.sys = r[5].sys; e.dia = r[5].dia; e.pulse = r[5].pulse; }
       if (r[2] === 'sleep') {
         e.hours = HL.hoursFromText(e.detail);
+        if (r[5] && r[5].nap) {
+          e.sleepKind = 'nap'; e.tags = ['수면', '낮잠'];
+          if (r[5].napStart) { e.sleepStart = r[5].napStart; e.sleepStartDate = e.date; }
+          if (r[5].napEnd) { e.sleepEnd = r[5].napEnd; e.sleepEndDate = e.date; }
+        }
         if (r[5] && r[5].wakes != null) e.wakes = r[5].wakes;
         if (r[5] && r[5].quality) e.quality = r[5].quality;
       }

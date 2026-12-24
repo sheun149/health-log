@@ -260,8 +260,11 @@
 
   function sleepPatterns(universe, excluded) {
     const out = [];
-    const nights = entries().filter(e => e && e.cat === 'sleep' && e.date);
-    if (nights.length < 4) return out;
+    /* v38 — 밤잠 통계에는 낮잠을 섞지 않는다. 낮잠은 1시간 이상 잔 날 vs 짧은 날로 따로 견준다 */
+    const allSleep = entries().filter(e => e && e.cat === 'sleep' && e.date);
+    const nights = allSleep.filter(e => !HL.isNapSleep(e));
+    const naps = allSleep.filter(e => HL.isNapSleep(e) && HL.sleepHours(e) != null);
+    if (nights.length < 4 && naps.length < 4) return out;
 
     const wake = e => HL.sleepEndDateOf(e) || e.date;
     const sulText = e => String(e.name || '') + ' ' + String(e.memo || '') + ' ' + String(e.note || '');
@@ -291,7 +294,8 @@
     ];
     ['졸림', '유독 피로', '두통', '어깨 담'].forEach(n => { symptomDateSetCache[n] = symptomDateSet(n); });
 
-    signals.forEach(sig => {
+    const sleepOutcomes = outcomes;
+    if (nights.length >= 4) signals.forEach(sig => {
       const rated = [];
       nights.forEach(e => {
         const v = sig.test(e);
@@ -303,7 +307,7 @@
       const base = O.length / (O.length + X.length);
       if (base >= 0.75) { excluded.add(sig.label); return; }
 
-      outcomes.forEach(o => {
+      sleepOutcomes.forEach(o => {
         const onO = O.filter(n => o.has(n.d)).length;
         const onX = X.filter(n => o.has(n.d)).length;
         const all = onO + onX;
@@ -324,6 +328,35 @@
         });
       });
     });
+
+    /* v38 — 긴 낮잠(1시간 이상)을 잔 날과 짧은 낮잠을 잔 날을 그날 기록으로 견준다 */
+    if (naps.length >= 4) {
+      const ratedN = naps.map(e => ({ d: e.date, v: HL.sleepHours(e) >= 1 }));
+      const O = ratedN.filter(n => n.v), X = ratedN.filter(n => !n.v);
+      const base = O.length / ratedN.length;
+      if (O.length >= 2 && X.length >= 2 && base < 0.75) {
+        const label = '긴 낮잠(1시간 이상)';
+        sleepOutcomes.forEach(o => {
+          const onO = O.filter(n => o.has(n.d)).length;
+          const onX = X.filter(n => o.has(n.d)).length;
+          const all = onO + onX;
+          if (all / ratedN.length >= 0.75) { if (all >= 3) excluded.add('긴 낮잠 · ' + o.label); return; }
+          if (onO < 2) return;
+          const p1 = onO / O.length, p0 = onX / X.length;
+          const diff = p1 - p0;
+          const lift = p0 > 0 ? p1 / p0 : Infinity;
+          if (diff < 0.25 - 1e-9) return;
+          if (p0 > 0 && lift < 1.3) return;
+          out.push({
+            kind: 'sleep', cls: 'p-blue', title: label + ' → 그날 ' + o.label,
+            pct: pct(onO, O.length),
+            frac: frac(onO, O.length) + ' vs ' + frac(onX, X.length),
+            desc: '1시간 이상 낮잠을 잔 날은 그날 ‘' + o.label + '’ 기록이 ' + pct(onO, O.length) + '%(' + frac(onO, O.length) + '), 1시간 미만 낮잠을 잔 날은 ' + pct(onX, X.length) + '%(' + frac(onX, X.length) + ') 기록됐어요.',
+            strength: Math.round(diff * 1000) / 1000
+          });
+        });
+      }
+    }
     return out;
   }
 
@@ -384,12 +417,18 @@
       });
     }
     const nights = HL.sleepNights();
-    if (entries().some(e => e.cat === 'sleep')) {
+    const sleepAll = entries().filter(e => e.cat === 'sleep');
+    if (sleepAll.length) {
+      const naps = sleepAll.filter(e => HL.isNapSleep(e));
       const avg = nights.length ? nights.reduce((a, e) => a + HL.sleepHours(e), 0) / nights.length : null;
+      const sleepDays = Array.from(new Set(sleepAll.map(e => e.date))).length;
+      const subBits = [];
+      if (avg != null) subBits.push('평균 ' + HL.fmtHoursShort(avg));
+      if (naps.length) subBits.push('낮잠 ' + naps.length + '회');
       groups.push({
         cat: 'sleep', label: '수면', items: [{
-          type: 'sleep', key: 'sleep', cat: 'sleep', label: '수면', count: nights.length, unit: '일',
-          sub: avg != null ? '평균 ' + HL.fmtHoursShort(avg) : '', mini: avg != null ? HL.fmtHoursShort(avg) : ''
+          type: 'sleep', key: 'sleep', cat: 'sleep', label: '수면', count: sleepDays, unit: '일',
+          sub: subBits.join(' · '), mini: avg != null ? HL.fmtHoursShort(avg) : (naps.length ? '낮잠' : '')
         }]
       });
     }
@@ -754,6 +793,9 @@
       return head + '<h2>수면</h2><div class="dsub">아직 기록이 없어요. `어젯밤 6시간 30분 잤어`처럼 남겨 보세요.</div></section>';
     }
     const nights = HL.sleepNights();
+    const naps = all.filter(e => HL.isNapSleep(e));
+    const napH = naps.map(e => HL.sleepHours(e)).filter(v => v != null);
+    const napAvg = napH.length ? napH.reduce((a, b) => a + b, 0) / napH.length : null;
     const vs = nights.map(e => HL.sleepHours(e));
     const avg = vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null;
     const last7 = nights.filter(e => e.date >= HL.addDays(HL.today(), -6));
@@ -763,36 +805,41 @@
     const shortN = vs.filter(v => v < HL.SLEEP_SHORT_H).length;
     const quality = { '좋음': 0, '보통': 0, '설침': 0 };
     let woke = 0, wokeN = 0;
-    all.forEach(e => {
+    /* v38 — 수면 질·깬 횟수 평균은 밤잠만 센다(낮잠의 '보통'까지 섞지 않게) */
+    nights.forEach(e => {
       if (e.quality && quality[e.quality] != null) quality[e.quality]++;
       if (e.wakes != null) { woke += e.wakes; wokeN++; }
     });
     const rows = all.slice().reverse().map(e => {
       const h = HL.sleepHours(e);
+      const np = HL.isNapSleep(e);
       const bits = [];
       if (e.wakes != null) bits.push('깬 ' + e.wakes + '번');
-      if (e.quality) bits.push(e.quality);
+      /* 낮잠에는 수면 질(설침 등)을 붙이지 않는다 */
+      if (!np && e.quality) bits.push(e.quality);
       if (e.memo) bits.push(e.memo);
-      const short = h != null && h < HL.SLEEP_SHORT_H;
+      const short = !np && h != null && h < HL.SLEEP_SHORT_H;
       const range = HL.sleepRange(e) ||
-        (e.sleepStart && !e.sleepEnd ? '취침 ' + HL.fmtTime(e.sleepStart) : e.sleepEnd && !e.sleepStart ? '기상 ' + HL.fmtTime(e.sleepEnd) : '');
-      /* v19 — 기상 시간 옆에 수면 시간을 함께 */
-      const nm = h == null ? (e.sleepStart && !e.sleepEnd ? '취침 ' + HL.fmtTime(e.sleepStart) : '수면')
+        (e.sleepStart && !e.sleepEnd ? (np ? '' : '취침 ') + HL.fmtTime(e.sleepStart) : e.sleepEnd && !e.sleepStart ? (np ? '' : '기상 ') + HL.fmtTime(e.sleepEnd) : '');
+      /* v19 — 기상 시간 옆에 수면 시간을 함께 · v38 — 낮잠은 '낮잠 14:00 → 15:30 · 1시간 30분' */
+      const nm = np ? ('낮잠' + (range ? ' ' + range : '') + (h != null ? (range ? ' · ' : ' ') + HL.fmtHours(h) : ''))
+        : h == null ? (e.sleepStart && !e.sleepEnd ? '취침 ' + HL.fmtTime(e.sleepStart) : '수면')
         : (e.sleepEnd ? '기상 ' + HL.fmtTime(e.sleepEnd) + ' · ' + HL.fmtHours(h) : HL.fmtHours(h));
       return '<div class="dlrow srow" data-entry-id="' + e.id + '">' +
         '<div class="dl-when"><b>' + HL.md(e.date) + '</b><span>' + esc(range || e.time || '') + '</span></div>' +
         '<div class="dl-what"><div class="nm">' + esc(nm) + '</div>' +
-        '<div class="mt">' + (bits.length ? bits.map(esc).join(' · ') : '수면 기록') + '</div></div>' +
+        '<div class="mt">' + (bits.length ? bits.map(esc).join(' · ') : (np ? '낮잠 기록' : '수면 기록')) + '</div></div>' +
         '<div class="dl-val"' + (short ? ' style="color:#B08A3E"' : '') + '>' + (h != null ? HL.fmtHoursShort(h) : '·') + '</div></div>';
     }).join('');
 
-    const timed = all.filter(e => e.sleepStart && e.sleepEnd);
+    const timed = nights.filter(e => e.sleepStart && e.sleepEnd);
     const avgStart = avgClock(timed, 'sleepStart', true);
     const avgEnd = avgClock(timed, 'sleepEnd', false);
 
     return head +
-      '<h2>수면 <span class="unit">' + all.length + '일 기록</span></h2>' +
-      '<div class="dsub">최근 ' + (nights.length ? HL.md(nights[nights.length - 1].date) : '-') + ' · 6시간 미만 ' + shortN + '일</div>' +
+      '<h2>수면 <span class="unit">' + Array.from(new Set(all.map(e => e.date))).length + '일 기록' + (naps.length ? ' · 낮잠 ' + naps.length + '회' : '') + '</span></h2>' +
+      '<div class="dsub">최근 ' + (nights.length ? HL.md(nights[nights.length - 1].date) : '-') + ' · 6시간 미만 ' + shortN + '일' +
+        (naps.length ? ' · 낮잠 평균 ' + (napAvg != null ? HL.fmtHoursShort(napAvg) : '-') : '') + '</div>' +
       '<div class="stats four">' +
       '<div class="stat"><b>' + (avg7 != null ? HL.fmtHoursShort(avg7) : '-') + '</b><span>최근 7일 평균</span></div>' +
       '<div class="stat"><b>' + (avg != null ? HL.fmtHoursShort(avg) : '-') + '</b><span>전체 평균</span></div>' +
@@ -808,9 +855,10 @@
       '<span class="wd"><b>6시간 미만 ' + shortN + '일</b> 전체 ' + (vs.length || 0) + '일 중</span>' +
       (wokeN ? '<span class="wd"><b>깬 횟수</b> 하루 평균 ' + (Math.round((woke / wokeN) * 10) / 10) + '번</span>' : '') +
       ((quality['좋음'] + quality['보통'] + quality['설침']) ? '<span class="wd"><b>수면 질</b> 좋음 ' + quality['좋음'] + ' · 보통 ' + quality['보통'] + ' · 설침 ' + quality['설침'] + '</span>' : '') +
+      (naps.length ? '<span class="wd"><b>낮잠</b> ' + naps.length + '회' + (napAvg != null ? ' · 평균 ' + HL.fmtHoursShort(napAvg) : '') + '</span>' : '') +
       '</div>' +
       '</section>' +
-      '<section class="card dlist"><div class="dsec-title">전체 기록 ' + all.length + '일 · 최근 순</div>' + rows + '</section>';
+      '<section class="card dlist"><div class="dsec-title">전체 기록 ' + all.length + '건 · 최근 순</div>' + rows + '</section>';
   }
 
   function symptomDetail(name) {
@@ -978,7 +1026,7 @@
   function hospVal(x) {
     if (x.cat === 'bp') return [(x.sys || '') + (x.dia ? '/' + x.dia : ''), x.pulse ? '맥박 ' + x.pulse : ''].filter(Boolean).join(' · ');
     if (x.cat === 'weight') return x.weight != null ? x.weight + 'kg' : '';
-    if (x.cat === 'sleep') return x.detail || '';
+    if (x.cat === 'sleep') return HL.isNapSleep(x) ? HL.sleepLabel(x) : (x.detail || '');
     return [x.intensity, x.detail, x.memo].filter(Boolean).join(' · ');
   }
 

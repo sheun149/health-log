@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="./app.css?v=37" />
+<link rel="stylesheet" href="./app.css?v=38" />
 </head>
 <body>
 <div class="app" id="app">
@@ -276,28 +276,42 @@
       <input id="fPhoto" type="file" accept="image/*" hidden />
     </div>
     <div class="field" id="sleepFields" hidden>
-      <label class="flabel">취침 <em class="flabel-em">잠든 때</em></label>
+      <label class="flabel">수면 종류</label>
+      <div class="seg2" id="fSleepKind" role="group" aria-label="수면 종류">
+        <button type="button" data-v="night" class="is-on">밤잠</button>
+        <button type="button" data-v="nap">낮잠</button>
+      </div>
+      <div class="napq" id="napQuick" role="group" aria-label="낮잠 시간 빠른 선택" hidden>
+        <button type="button" data-napmin="20">20분</button>
+        <button type="button" data-napmin="30">30분</button>
+        <button type="button" data-napmin="60">1시간</button>
+        <button type="button" data-napmin="90">1시간 30분</button>
+        <button type="button" data-napmin="120">2시간</button>
+      </div>
+      <label class="flabel" style="margin-top:9px"><span id="fSleepStartLab">취침</span> <em class="flabel-em" id="fSleepStartEm">잠든 때</em></label>
       <div class="row2 sleep-row">
         <label class="fcol"><span>날짜</span><input id="fSleepStartDate" type="date" /></label>
         <label class="fcol"><span>시간</span><input id="fSleepStart" type="time" /></label>
       </div>
-      <label class="flabel" style="margin-top:9px">기상 <em class="flabel-em">일어난 때</em></label>
+      <label class="flabel" style="margin-top:9px"><span id="fSleepEndLab">기상</span> <em class="flabel-em" id="fSleepEndEm">일어난 때</em></label>
       <div class="row2 sleep-row">
         <label class="fcol"><span>날짜</span><input id="fSleepEndDate" type="date" /></label>
         <label class="fcol"><span>시간</span><input id="fSleepEnd" type="time" /></label>
       </div>
       <div class="sleep-calc" id="sleepCalc" hidden></div>
-      <label class="flabel" style="margin-top:10px">수면 시간 <em class="flabel-em">시각을 넣으면 자동으로 계산돼요</em></label>
+      <label class="flabel" style="margin-top:10px"><span id="fSleepDurLab">수면 시간</span> <em class="flabel-em" id="fSleepDurEm">시각을 넣으면 자동으로 계산돼요</em></label>
       <div class="row3">
         <label class="fcol"><span>시간</span><input id="fHours" type="number" inputmode="decimal" step="1" min="0" max="20" placeholder="6" /></label>
         <label class="fcol"><span>분</span><input id="fMins" type="number" inputmode="numeric" step="5" min="0" max="55" placeholder="30" /></label>
-        <label class="fcol"><span>깬 횟수</span><input id="fWakes" type="number" inputmode="numeric" step="1" min="0" max="20" placeholder="선택" /></label>
+        <label class="fcol" id="fWakesCol"><span>깬 횟수</span><input id="fWakes" type="number" inputmode="numeric" step="1" min="0" max="20" placeholder="선택" /></label>
       </div>
-      <label class="flabel" style="margin-top:10px">수면 질</label>
-      <div class="seg3" id="fQuality">
-        <button type="button" data-v="좋음">좋음</button>
-        <button type="button" data-v="보통" class="is-on">보통</button>
-        <button type="button" data-v="설침">설침</button>
+      <div id="fSleepQuality">
+        <label class="flabel" style="margin-top:10px">수면 질</label>
+        <div class="seg3" id="fQuality">
+          <button type="button" data-v="좋음">좋음</button>
+          <button type="button" data-v="보통" class="is-on">보통</button>
+          <button type="button" data-v="설침">설침</button>
+        </div>
       </div>
     </div>
     <div class="field" id="periodFields" hidden>
@@ -597,16 +611,16 @@
 <div class="toast" id="toast" hidden></div>
 
 <noscript><p style="padding:24px;text-align:center;font-size:13px">이 앱은 자바스크립트가 필요해요.</p></noscript>
-<script src="./js/core.js?v=37"></script>
-<script src="./js/db.js?v=37"></script>
-<script src="./js/parse.js?v=37"></script>
-<script src="./js/calendar.js?v=37"></script>
-<script src="./js/patterns.js?v=37"></script>
-<script src="./js/issues.js?v=37"></script>
-<script src="./js/sheets.js?v=37"></script>
-<script src="./js/checkup.js?v=37"></script>
-<script src="./js/supp.js?v=37"></script>
-<script src="./js/wh.js?v=37"></script>
-<script src="./js/main.js?v=37"></script>
+<script src="./js/core.js?v=38"></script>
+<script src="./js/db.js?v=38"></script>
+<script src="./js/parse.js?v=38"></script>
+<script src="./js/calendar.js?v=38"></script>
+<script src="./js/patterns.js?v=38"></script>
+<script src="./js/issues.js?v=38"></script>
+<script src="./js/sheets.js?v=38"></script>
+<script src="./js/checkup.js?v=38"></script>
+<script src="./js/supp.js?v=38"></script>
+<script src="./js/wh.js?v=38"></script>
+<script src="./js/main.js?v=38"></script>
 </body>
 </html>

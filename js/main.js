@@ -156,6 +156,11 @@
       if (inlineBtn) { ev.stopPropagation(); HL.inlineToggle(inlineBtn.getAttribute('data-inline')); return; }
       const sint = ev.target.closest('[data-sint]');
       if (sint) { ev.stopPropagation(); HL.inlineSetIntensity(sint.getAttribute('data-sint')); return; }
+      /* v38 — 인라인 수면 패널: 밤잠/낮잠 전환 · 낮잠 시간 빠른 기록 */
+      const skind = ev.target.closest('[data-sleepkind]');
+      if (skind) { ev.stopPropagation(); HL.inlineSetSleepKind(skind.getAttribute('data-sleepkind')); return; }
+      const napq = ev.target.closest('[data-napquick]');
+      if (napq) { ev.stopPropagation(); HL.inlineNapQuick(napq.getAttribute('data-napquick')); return; }
       const ftag = ev.target.closest('[data-foodtag]');
       if (ftag) { ev.stopPropagation(); HL.inlineSetFoodTag(ftag.getAttribute('data-foodtag')); return; }
       const r2 = ev.target.closest('[data-r2]');
@@ -414,6 +419,8 @@
     foodTagsOf: e => HL.foodTagsOf(e),
     foodLabel: e => HL.foodLabel(e),
     inlineToggle: c => HL.inlineToggle(c),
+    inlineSetSleepKind: k => HL.inlineSetSleepKind(k),
+    inlineNapQuick: m => HL.inlineNapQuick(m),
     inlineAct: a => HL.inlineAct(a),
     inlineQuick: (c, n) => HL.inlineQuick(c, n),
     restoreSafety: () => HL.restoreSafety()

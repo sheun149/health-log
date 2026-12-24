@@ -73,7 +73,7 @@
   }
 
   function sleepIn(text) {
-    if (/낮잠/.test(text)) return null;   // 낮잠은 '졸림' 기록으로
+    if (/낮잠/.test(text)) return null;   // v38 — 낮잠은 napOf가 따로 처리한다
     /* v33 — '6.5시간'·'6.5h'처럼 소수 시간·h 단위도 수면 시간으로 */
     let m = text.match(/(수면|숙면|잠|잤|자고)[^\d]{0,8}(\d{1,2}(?:\.\d{1,2})?)\s*(?:시간|h\b|H\b)(?:\s*(\d{1,2})\s*분)?/);
     let h, mi;
@@ -186,7 +186,7 @@
      v17 — 잠든 날짜(startDate) · 일어난 날짜(endDate)까지 잡는다. */
   function sleepWindow(text, day, dayDefault, todayReal) {
     if (!SLEEP_HINT.test(text)) return null;
-    if (/낮잠/.test(text)) return null;   /* 낮잠은 '졸림' 기록으로 */
+    if (/낮잠/.test(text)) return null;   /* v38 — 낮잠은 napOf가 따로 처리한다 */
     const base = day || HL.today();
     const dflt = dayDefault || base;     /* 날짜말이 시각에 안 붙어 있으면 이 날짜(v20) */
     const toks = timeTokens(text);
@@ -277,6 +277,131 @@
     function fmtClock(h, mi) {
       return HL.pad(HL.clamp(h, 0, 23)) + ':' + HL.pad(Math.min(59, mi || 0));
     }
+  }
+
+  /* ---------------- v38 — 낮잠 ----------------
+     "낮잠 40분" · "낮잠 1시간 30분" · "낮잠 1시간 반" · "오후 2시 낮잠 1시간"
+     · "오후 2시~3시반 낮잠" · "어제 낮잠 30분" → 수면(cat sleep) + sleepKind 'nap'
+     예전에는 '낮잠'이 증상 '졸림' 키워드라 "낮잠 40분"도 졸림으로 잘못 들어갔다. */
+  function napFmt(hours) {
+    const total = Math.round(hours * 60), hh = Math.floor(total / 60), mm = total % 60;
+    if (!hh) return mm + '분';
+    return hh + '시간' + (mm ? ' ' + mm + '분' : '');
+  }
+  function napOf(text, base, day) {
+    const at = text.indexOf('낮잠');
+    if (at === -1) return null;
+    const len = text.length;
+    const spans = [[at, at + 2]];
+    const allTok = timeTokens(text);
+    const overlapsTok = (a, b) => allTok.some(t => a < t.end && t.start < b);
+    const connGap = s => /^[\s~∼〜\-–—]*(?:부터|에서|에)?[\s~∼〜\-–—]*$/.test(s) && s.length <= 8;
+    /* 낮잠 길이: '40분' · '1시간 30분' · '1시간 반' · '한 시간 반' — '오후 2시 30분'의 30분은 시각이므로 거른다.
+       낮잠과 연결어만 두고 붙어 있는 것 중 가장 가까운 것을 고른다("수면 7시간, 낮잠 1시간"에서 7시간은 수면 길이). */
+    let hours = null, detail = '', durSpan = null;
+    const KOR_H = { '한': 1, '하나': 1, '두': 2, '둘': 2, '세': 3, '셋': 3, '네': 4, '넷': 4, '다섯': 5 };
+    const re = /(?:(\d{1,2})\s*시간(?:\s*(\d{1,2})\s*분)?|(한|하나|두|둘|세|셋|네|넷|다섯)\s*시간)\s*(반)?|(\d{1,3})\s*분/g;
+    const durCands = [];
+    let m;
+    while ((m = re.exec(text))) {
+      const a = m.index, b = a + m[0].length;
+      if (overlapsTok(a, b)) continue;
+      if (b <= at - 16 || a >= at + 2 + 24) continue;
+      if (a >= at + 2) { if (!connGap(text.slice(at + 2, a))) continue; }
+      else if (b <= at) { if (!connGap(text.slice(b, at))) continue; }
+      else continue;
+      let h = 0, mi = 0;
+      if (m[5]) { mi = +m[5]; }
+      else {
+        h = m[1] ? +m[1] : (KOR_H[m[3]] || 0);
+        mi = m[2] ? +m[2] : 0;
+        if (m[4]) h += 0.5;             /* '1시간 반' */
+      }
+      if (mi >= 60 || h > 12) continue;
+      const mins = h * 60 + mi;
+      if (mins < 5 || mins > 12 * 60) continue;
+      durCands.push({ a: a, b: b, hours: Math.round((mins / 60) * 100) / 100, dist: Math.abs((a + b) / 2 - at) });
+    }
+    if (durCands.length) {
+      durCands.sort((x, y) => x.dist - y.dist);
+      durSpan = [durCands[0].a, durCands[0].b];
+      hours = durCands[0].hours; detail = napFmt(hours); spans.push(durSpan);
+    }
+    /* 낮잠·길이 덩어리 바로 옆(연결어만 사이에 둔) 시각 토큰만 이 낮잠의 시각으로 본다.
+       "낮잠 30분, 오후 3시 산책"의 '오후 3시'는 쉼표로 떨어져 있어 낮잠 시각이 아니다. */
+    const clEnd = durSpan && durSpan[0] >= at ? durSpan[1] : at + 2;
+    const clStart = durSpan && durSpan[1] <= at ? durSpan[0] : at;
+    const after = [];
+    let curE = clEnd;
+    allTok.forEach(t => {
+      if (after.length >= 2 || t.start < clEnd) return;
+      if (connGap(text.slice(curE, t.start))) { after.push(t); curE = t.end; }
+    });
+    const before = [];
+    let curS = clStart;
+    for (let i = allTok.length - 1; i >= 0 && before.length < 2; i--) {
+      const t = allTok[i];
+      if (t.end > clStart) continue;
+      if (connGap(text.slice(t.end, curS))) { before.unshift(t); curS = t.start; }
+    }
+    const toks = (before.length + after.length <= 2) ? before.concat(after)
+      : (before.length >= 2 ? before.slice(-2) : before.concat(after).slice(0, 2));
+    const napDateOf = t => {
+      const nearTxt = text.slice(Math.max(0, t.start - 9), Math.min(len, t.end + 3));
+      if (PREV_DAY_W.test(nearTxt)) return HL.addDays(base, -1);
+      if (GGEU_W.test(nearTxt)) return HL.addDays(base, -2);
+      if (NEXT_DAY_W.test(nearTxt)) return HL.addDays(base, 1);
+      if (TODAY_W.test(nearTxt)) return base;
+      return day || base;
+    };
+    const hourOf = (t, isEnd, sH) => {
+      let h = t.h;
+      if (/밤/.test(t.ap) && h === 12) h = 0;
+      else if (/오후|저녁|밤|낮/.test(t.ap) && h < 12) h += 12;
+      else if (/오전|새벽|아침/.test(t.ap) && h === 12) h = 0;
+      else if (!t.ap) {
+        if (isEnd && sH != null && sH >= 12 && h < 12) h += 12;   /* 2시~3시반 → 14:00~15:30 */
+        else if (h >= 1 && h <= 7) h += 12;                        /* '낮잠 2시' → 오후 2시 */
+      }
+      return HL.clamp(h, 0, 23);
+    };
+    let sleepStart = null, sleepEnd = null, sd = '', ed = '', onlyEnd = false;
+    if (toks.length >= 1) {
+      const t0 = toks[0];
+      spans.push([t0.start, t0.end]);
+      if (toks.length >= 2) {
+        const t1 = toks[1];
+        spans.push([t1.start, t1.end]);
+        const sH = hourOf(t0, false, null), eH = hourOf(t1, true, sH);
+        const sM = sH * 60 + Math.min(59, t0.mi), eM = eH * 60 + Math.min(59, t1.mi);
+        sleepStart = HL.pad(sH) + ':' + HL.pad(Math.min(59, t0.mi));
+        sleepEnd = HL.pad(eH) + ':' + HL.pad(Math.min(59, t1.mi));
+        sd = napDateOf(t0); ed = napDateOf(t1);
+        if (sd === ed && eM <= sM) ed = HL.addDays(sd, 1);   /* 자정을 넘긴 낮잠 */
+        let d = HL.diffDays(sd, ed) * 1440 + (eM - sM);
+        if (d < 5 || d > 12 * 60) {                         /* 순서가 뒤집힌 시각은 같은 날로 본다 */
+          ed = sd; d = eM - sM;
+          if (d < 5) { sleepEnd = null; ed = ''; d = 0; }
+        }
+        if (d >= 5 && d <= 12 * 60) { hours = Math.round((d / 60) * 100) / 100; detail = napFmt(hours); }
+      } else {
+        onlyEnd = /(까지|쯤 일어|기상|깼|깬)/.test(text.slice(t0.end, t0.end + 5));
+        const h0 = hourOf(t0, onlyEnd, null);
+        const clock = HL.pad(h0) + ':' + HL.pad(Math.min(59, t0.mi));
+        const d0 = napDateOf(t0);
+        if (onlyEnd) { sleepEnd = clock; ed = d0; } else { sleepStart = clock; sd = d0; }
+      }
+    }
+    const explicit = toks.length > 0;
+    const date = ed || sd || day || base;
+    const time = sleepEnd || sleepStart || '14:00';
+    return {
+      hours: hours, detail: detail || (hours != null ? napFmt(hours) : ''),
+      sleepStart: sleepStart, sleepEnd: sleepEnd,
+      sleepStartDate: sd || null, sleepEndDate: ed || null,
+      date: date, time: time, timeStated: explicit,
+      spans: spans
+    };
   }
 
   /* v17 — '기상 직후'·'일어나자마자'·'눈 뜨자마자'가 붙은 항목은 일어난 시각 바로 뒤로 시각을 잡는다 */
@@ -497,7 +622,7 @@
   /* '1시간'·'30분'처럼 숫자·단위만 남은 조각은 기록이 아니다 */
   const FREE_UNIT_ONLY = /^(?:\d{1,3}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)?\s*(?:시간|분|회|번|잔|개|세트|명|살|일|kg|㎏|g|ml|L|원|%)$/;
   /* 한 문장에서 다른 항목이 이미 잡혔는데 남은 것이 '찍었어'·'먹었어' 같은 동사 꼬리뿐이면 기록으로 만들지 않는다 */
-  const FREE_TAIL_ONLY = /^(먹었어|먹었음|먹음|먹고|먹었다|마셨어|마셨음|마시고|마셨다|찍었어|찍었음|찍음|쟀어|쟀음|재봤어|봤어|다녀왔어|다녀옴|갔어|갔다|왔어|잤어|잤음|씻었어|씻음|냈어|줬어|샀어|사옴|틀었어|꺼놨어|나왔어|잠|함|했어|했음|해요|했다|옴|감)$/;
+  const FREE_TAIL_ONLY = /^(먹었어|먹었음|먹음|먹고|먹었다|마셨어|마셨음|마시고|마셨다|찍었어|찍었음|찍음|쟀어|쟀음|재봤어|봤어|다녀왔어|다녀옴|갔어|갔다|왔어|잤어|잤음|잤다|일어났어|일어났음|일어났다|일어남|깼어|씻었어|씻음|냈어|줬어|샀어|사옴|틀었어|꺼놨어|나왔어|잠|함|했어|했음|해요|했다|옴|감)$/;;
 
   function freeformPhrase(seg) {
     let t = ' ' + String(seg || '') + ' ';
@@ -648,7 +773,25 @@
     }
 
     /* --- 수면: 잠든·일어난 시각 → 총 수면 시간 자동 계산 (v15) ---
-        v16 — 기상·취침 중 하나만 말한 단독 시각도 기록 (partial) */
+        v16 — 기상·취침 중 하나만 말한 단독 시각도 기록 (partial)
+        v38 — 낮잠(낮잠 40분 · 오후 2시~3시반 낮잠)은 밤잠과 따로 sleepKind 'nap'으로 */
+    const np = napOf(rest, base, day);
+    if (np) {
+      res.items.push({
+        cat: 'sleep', name: '수면', sleepKind: 'nap', tags: ['수면', '낮잠'],
+        detail: np.detail, hours: np.hours, wakes: null, quality: '',
+        sleepStart: np.sleepStart, sleepEnd: np.sleepEnd,
+        sleepStartDate: np.sleepStartDate, sleepEndDate: np.sleepEndDate,
+        date: np.date, time: np.time, timeStated: np.timeStated
+      });
+      /* 낮잠 말 덩어리(낮잠·시각·길이)를 지워 다른 항목으로 또 잡히지 않게 (글자 사이에 빈칸을 넣지 않는다) */
+      const arr = rest.split('');
+      np.spans.forEach(sp => { for (let i = Math.max(0, sp[0]); i < Math.min(arr.length, sp[1]); i++) arr[i] = ' '; });
+      rest = arr.join('');
+      /* '낮잠 자고 일어났어'의 동사 꼬리는 다른 기록으로 만들지 않는다 */
+      rest = rest.replace(/(?:^|\s)(?:자고|자서|자는|잤어|잤음|잤다|일어났어|일어났음|일어났다|일어남|깼어)(?=\s|$|[,.])/g, ' ');
+    }
+    /* 같은 문장에 밤잠도 있으면("수면 7시간, 낮잠 1시간") 낮잠 덩어리를 지운 글에서 밤잠을 이어서 잡는다 */
     const sw = sleepWindow(rest, base, exDate || base, todayReal);
     const sl = sleepIn(rest);
     if (sw && sw.partial) {

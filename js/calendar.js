@@ -134,7 +134,7 @@
     if (e.cat === 'weight') return { cat: 'weight', text: HL.weightBand(e), num: true };
     if (e.cat === 'sleep') {
       const p = HL.sleepBandParts(e);
-      return { cat: 'sleep', text: p.text, sub: p.sub, one: !!p.one, num: true };
+      return { cat: 'sleep', text: p.text, sub: p.sub, one: !!p.one, num: true, nap: !!p.nap };
     }
     if (e.cat === 'condition') return { cat: 'condition', text: condBandText(e), cond: true };
     if (e.cat === 'food') return { cat: 'food', text: foodBandText(e), food: true };
@@ -170,14 +170,17 @@
     const list = shownEntries(date);
     const out = [];
     /* v19 — 수면을 맨 위에: 기상일에는 「기상 07:00」+「7h30m」, 잠든 날에는 「취침 23:30」
-       같은 날 아침 기상 기록과 저녁 취침 기록이 함께 있으면 둘 다 보여 준다 */
+       같은 날 아침 기상 기록과 저녁 취침 기록이 함께 있으면 둘 다 보여 준다
+       v38 — 낮잠(sleepKind 'nap')은 밤잠 띠 뒤에 「낮잠 (1h)」로 따로 보여 준다 */
     if (passFilter({ cat: 'sleep' })) {
       const sb = [];
-      list.filter(e => e.cat === 'sleep')
-        .sort((a, b) => (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0)
+      const byT = (a, b) => (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0;
+      list.filter(e => e.cat === 'sleep' && !HL.isNapSleep(e)).sort(byT)
         .forEach(e => sb.push(Object.assign({ cat: 'sleep' }, HL.sleepBandParts(e))));
       HL.sleepStartsOn(date).forEach(e => sb.push(sleepStartBand(e)));
-      out.push.apply(out, sb.slice(0, 2));   /* 하루 수면 띠는 기상·취침 2줄까지 */
+      list.filter(e => e.cat === 'sleep' && HL.isNapSleep(e)).sort(byT)
+        .forEach(e => sb.push(Object.assign({ cat: 'sleep' }, HL.sleepBandParts(e))));
+      out.push.apply(out, sb.slice(0, 3));   /* 기상·취침 + 낮잠까지 3줄 */
     }
     /* v28 — 수현님이 지정한 순서: 수면 → 병원 → 컨디션 → 증상 → 운동 → 식사 → 카페인 → (약·메모) → 체중 → 혈압 */
     const hosp = list.filter(e => e.cat === 'hospital')[0];
@@ -295,7 +298,7 @@
         '<span class="dnum">' + d.getDate() + '</span>' +
         (shown.length ? '<span class="bands">' + shown.map(b => {
           const c = HL.CAT[b.cat];
-          return '<span class="b' + (b.num ? ' num' : '') + (b.sub && !b.sx ? (b.one ? ' one3' : ' two') : '') + (b.night ? ' night' : '') + (b.cond ? ' cond' : '') + (b.food ? ' foodx' : '') + (b.sx ? ' sx' : '') + (b.rep ? ' rep' : '') +
+          return '<span class="b' + (b.num ? ' num' : '') + (b.sub && !b.sx ? (b.one ? ' one3' : ' two') : '') + (b.night ? ' night' : '') + (b.nap ? ' nap' : '') + (b.cond ? ' cond' : '') + (b.food ? ' foodx' : '') + (b.sx ? ' sx' : '') + (b.rep ? ' rep' : '') +
             '" style="--t:' + c.tint + ';--d:' + c.deep + '">' +
             (b.sub ? '<b>' + esc(b.text) + '</b><i>' + esc(b.sub) + '</i>' : esc(b.text)) + '</span>';
         }).join('') + '</span>' : '') +
@@ -437,7 +440,8 @@
       '<button class="ox" type="button" data-del="' + e.id + '" aria-label="' + esc(p.main) + ' 삭제">' + X_SVG + '</button></span>';
   }
 
-  /* 수면 — 기록이 있으면 `기상 07:00 (7시간 30분) ×` + `취침 23:30 12/15` 두 칩 */
+  /* 수면 — 기록이 있으면 `기상 07:00 (7시간 30분) ×` + `취침 23:30 12/15` 두 칩
+     v38 — 낮잠은 밤잠과 구분해 한 칩으로: `낮잠 14:00→15:30 (1시간 30분) ×` */
   function sleepChips(e, k) {
     const h = HL.sleepHours(e);
     const id = e.id;
@@ -446,6 +450,15 @@
     const dur = h != null ? '<i>(' + esc(HL.fmtHours(h)) + ')</i>' : '';
     /* v33 — 수면 질이 보통이 아닐 때(좋음·설침)만 칩에 작게 덧붙인다 · 시각·시간 없이 질만 남긴 기록도 칩으로 */
     const q = e.quality && e.quality !== '보통' ? '<i>' + esc(e.quality) + '</i>' : '';
+    if (HL.isNapSleep(e)) {
+      let sub = '';
+      if (e.sleepStart && e.sleepEnd) sub = HL.fmtTime(e.sleepStart) + '→' + HL.fmtTime(e.sleepEnd);
+      else if (e.sleepStart) sub = HL.fmtTime(e.sleepStart);
+      else if (e.sleepEnd) sub = '~' + HL.fmtTime(e.sleepEnd);
+      out.push('<span class="ochip nap" role="button" tabindex="0" data-id="' + id + '" title="수면 · 낮잠">' +
+        '<b>낮잠</b>' + (sub ? '<i>' + esc(sub) + '</i>' : '') + (h != null ? '<i>(' + esc(HL.fmtHours(h)) + ')</i>' : '') + delBtn('낮잠') + '</span>');
+      return out.join('');
+    }
     if (e.__sleepStartOn) {
       /* 잠든 날 카드에서는 취침만 (기록은 기상일 하나, 지우기 없음) */
       return '<span class="ochip ro" role="button" tabindex="0" data-id="' + id + '" title="수면 기록">' +
@@ -488,6 +501,7 @@
   let inlineDate = null;
   let inlineSymptomInt = '보통';
   let inlineFoodTag = '식사';
+  let inlineSleepKind = 'night';   /* v38 — 인라인 수면 패널의 밤잠/낮잠 선택 */
 
   /* v28 — 컨디션 2안: 5단계 상태 칩 한 줄 · 기록이 없어도 보이고 누르면 바로 남는다 (패널 없음) */
   function condRowHtml(k) {
@@ -545,14 +559,26 @@
     }
     if (cat === 'sleep') {
       const ex = HL.sleepEntry(k);
+      const nap = inlineSleepKind === 'nap';
       const st = ex && ex.sleepStart ? HL.fmtTime(ex.sleepStart) : '';
       const et = ex && ex.sleepEnd ? HL.fmtTime(ex.sleepEnd) : '';
       const sul = !!(ex && ex.quality === '설침');
-      return '<div class="ipanel" data-panel="sleep">' +
+      const kindRow = '<div class="pchips pkindrow" role="group" aria-label="수면 종류">' +
+        '<button class="pchip' + (nap ? '' : ' on') + '" type="button" data-sleepkind="night" aria-pressed="' + (nap ? 'false' : 'true') + '">밤잠</button>' +
+        '<button class="pchip' + (nap ? ' on' : '') + '" type="button" data-sleepkind="nap" aria-pressed="' + (nap ? 'true' : 'false') + '">낮잠</button></div>';
+      if (nap) {
+        return '<div class="ipanel two sleep2" data-panel="sleep">' + kindRow +
+          '<div class="prow"><div class="pchips" role="group" aria-label="낮잠 시간">' +
+          [['20분', 20], ['30분', 30], ['1시간', 60], ['1시간 30분', 90], ['2시간', 120]].map(q =>
+            '<button class="pchip" type="button" data-napquick="' + q[1] + '">' + q[0] + '</button>').join('') +
+          '</div></div></div>';
+      }
+      return '<div class="ipanel two sleep2" data-panel="sleep">' + kindRow +
+        '<div class="prow">' +
         '<label class="plab">취침<input class="pin time" type="time" data-in="sleep-start" value="' + esc(st) + '" aria-label="취침 시각"></label>' +
         '<label class="plab">기상<input class="pin time" type="time" data-in="sleep-end" value="' + esc(et) + '" aria-label="기상 시각"></label>' +
         '<button class="pchip' + (sul ? ' on' : '') + '" type="button" data-toggle="sleep-sul" aria-pressed="' + (sul ? 'true' : 'false') + '">설침</button>' +
-        '<button class="pgo" type="button" data-act="save-sleep">저장</button></div>';
+        '<button class="pgo" type="button" data-act="save-sleep">저장</button></div></div>';
     }
     if (cat === 'hospital') {
       const rs = HL.reasonPresetOrder().slice(0, 6);
@@ -645,7 +671,7 @@
 
   HL.renderDay = function () {
     const k = HL.state.selected;
-    if (inlineDate !== k) { inlineDate = k; inlineOpen = null; }
+    if (inlineDate !== k) { inlineDate = k; inlineOpen = null; inlineSleepKind = 'night'; }
     HL.renderComposerDay();
     const all = HL.byDate(k);
     const flt = HL.calFilter();
@@ -677,7 +703,9 @@
     rows.push(dayItemHtml('med', suppInnerHtml(k), true, '영양제'));
     /* 2 수면 */
     const sleeps = byCat('sleep');
-    rows.push(dayItemHtml('sleep', sleeps.length ? sleeps.map(e => sleepChips(e, k)).join('') : emptyHtml(), true));
+    const ssum = HL.sleepDaySummary(k);
+    const sumHtml = (ssum.night > 0 && ssum.nap > 0) ? '<span class="isum">' + esc(ssum.text) + '</span>' : '';
+    rows.push(dayItemHtml('sleep', sleeps.length ? sleeps.map(e => sleepChips(e, k)).join('') + sumHtml : emptyHtml(), true));
     /* 3 병원 */
     rows.push(dayItemHtml('hospital', chipsOf('hospital'), true));
     /* 4 컨디션 — 5단계 바 그대로 (패널 없음) */
@@ -708,7 +736,30 @@
   /* ---------- v35 1안 — 인라인 패널 동작 ---------- */
   HL.inlineToggle = function (cat) {
     inlineOpen = (inlineOpen === cat) ? null : cat;
+    if (inlineOpen !== 'sleep') inlineSleepKind = 'night';
     HL.renderDay();
+  };
+  /* v38 — 인라인 수면 패널 밤잠/낮잠 전환 · 낮잠 시간 빠른 기록 */
+  HL.inlineSetSleepKind = function (kind) {
+    inlineSleepKind = kind === 'nap' ? 'nap' : 'night';
+    HL.renderDay();
+  };
+  HL.inlineNapQuick = function (mins) {
+    const k = HL.state.selected || HL.today();
+    const m = Math.round(+mins);
+    if (!(m >= 5 && m <= 12 * 60)) return null;
+    const h = Math.round((m / 60) * 100) / 100;
+    const e = {
+      id: HL.uid('e'), date: k, time: k === HL.today() ? HL.nowTime() : '14:00', cat: 'sleep', name: '수면',
+      sleepKind: 'nap', tags: ['수면', '낮잠'], hours: h, detail: HL.fmtHours(h),
+      wakes: null, quality: '보통', src: 'inline', memo: ''
+    };
+    HL.state.entries.push(e);
+    inlineSleepKind = 'night';
+    inlineMarkNew(e);
+    inlineFinish(true);
+    HL.toast('낮잠 ' + HL.fmtHours(h) + ' 기록했어요');
+    return e;
   };
   HL.inlineSetIntensity = function (v) {
     if (HL.INTENSITY.indexOf(v) === -1) return;
@@ -731,6 +782,7 @@
 
   function inlineFinish(close) {
     if (close) inlineOpen = null;
+    inlineSleepKind = 'night';
     HL.save(true);
     HL.renderAll();
   }
@@ -856,9 +908,9 @@
       let e = HL.sleepEntry(k);
       const isNew = !e;
       const prevQ = e && e.quality;
-      if (e) { e.name = '수면'; e.tags = ['수면']; }
+      if (e) { e.name = '수면'; e.tags = ['수면']; e.sleepKind = 'night'; }
       else {
-        e = { id: HL.uid('e'), date: k, time: now, cat: 'sleep', name: '수면', tags: ['수면'], wakes: null, quality: '보통', detail: '', src: 'inline', memo: '' };
+        e = { id: HL.uid('e'), date: k, time: now, cat: 'sleep', name: '수면', tags: ['수면'], sleepKind: 'night', wakes: null, quality: '보통', detail: '', src: 'inline', memo: '' };
       }
       e.quality = sul ? '설침' : (prevQ === '좋음' ? '좋음' : '보통');
       e.hours = null; e.sleepStart = null; e.sleepEnd = null; e.sleepStartDate = null; e.sleepEndDate = null;
@@ -937,7 +989,7 @@
       else if (e.muscle != null) bits.push('골격근 ' + e.muscle + 'kg');
       if (e.memo) bits.push(e.memo);
     } else if (e.cat === 'sleep') {
-      /* v21 — 수면은 sleepChips가 두 칩으로 그린다 */
+      /* v21 — 수면은 sleepChips가 그린다 */
       main = HL.sleepLabel(e);
       if (e.quality) bits.push(e.quality);
     } else if (e.cat === 'condition') {
