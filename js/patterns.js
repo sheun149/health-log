@@ -41,63 +41,175 @@
     return set;
   }
 
-  /* ---------------- 패턴 계산 ---------------- */
+  /* ---------------- 패턴 계산 (v36 — 비교군 기저율 교정) ----------------
+     증상이 있던 날에 원인이 겹쳤다는 이유만으로 패턴이라 하지 않는다.
+     전체 기록일을 ‘원인 있는 날’과 ‘원인 없는 날’로 나눠 증상률을 비교하고(diff = p1 - p0),
+     매일 하는 습관(원인 기저율 75%↑)과 늘 있는 만성 증상(증상 기저율 75%↑)은 제외한다. */
   function pct(a, b) { return b ? Math.round((a / b) * 100) : 0; }
+  function frac(a, b) { return a + '/' + b; }
 
-  function triggerPatterns() {
+  /* 단순 카테고리·행위 라벨은 원인 토큰으로 쓰지 않는다 (예: ‘운동’, ‘수면’, ‘식사’, ‘1잔’) */
+  const TRIGGER_BLOCK = {
+    '수면': 1, '숙면': 1, '취침': 1, '기상': 1, '설침': 1, '잠': 1,
+    '1잔': 1, '2잔': 1, '3잔': 1, '식사': 1, '식사·야식': 1, '운동': 1, '체중': 1, '체중·인바디': 1,
+    '혈압': 1, '컨디션': 1, '병원': 1, '증상': 1, '약': 1, '영양제': 1, '약·영양제': 1,
+    '카페인': 1, '생리': 1, '메모': 1, '수축기': 1, '이완기': 1, '최상': 1, '좋음': 1, '보통': 1,
+    '저조': 1, '나쁨': 1, '약함': 1, '심함': 1
+  };
+  const TRIGGER_SKIP_CATS = { sleep: 1, symptom: 1, condition: 1, bp: 1, weight: 1, period: 1, hospital: 1, memo: 1 };
+  const TRIGGER_PREF = { '야식': 1, '외식': 1 };   /* 조건이 같으면 음식 종류 태그를 먼저 */
+
+  function cleanToken(t) {
+    const s = String(t == null ? '' : t).trim();
+    if (!s || s.length > 20) return '';
+    if (TRIGGER_BLOCK[s]) return '';
+    if (/^[\d.,\s]+(kg|g|분|시간|잔|회|ml|mmHg|bpm)?$/i.test(s)) return '';   /* 숫자·단위만 */
+    return s;
+  }
+
+  function recordDays() {
+    const set = new Set();
+    entries().forEach(e => { if (e && e.date) set.add(e.date); });
+    return Array.from(set).sort();
+  }
+
+  function symptomDateSet(name) {
+    const set = new Set();
+    entries().forEach(e => { if (e.cat === 'symptom' && e.name === name && e.date) set.add(e.date); });
+    return set;
+  }
+
+  /* 비교군 검정: 원인 O 날 / X 날의 증상률 */
+  function compareGroups(universe, causePresent, symSet) {
+    let o = 0, x = 0, both = 0, symAll = 0;
+    universe.forEach(d => {
+      const c = causePresent(d), s = symSet.has(d);
+      if (s) symAll++;
+      if (c) { o++; if (s) both++; } else x++;
+    });
+    return { o: o, x: x, both: both, symAll: symAll, symX: symAll - both,
+      p1: o ? both / o : 0, p0: x ? (symAll - both) / x : 0 };
+  }
+
+  function triggerPatterns(universe, excluded) {
     const out = [];
-    const syms = symptomList().filter(s => s.days >= 3 && s.name !== '수면').slice(0, 6);
-    syms.forEach(s => {
-      const days = symptomDays(s.name);
+    const total = universe.length;
+    if (total < 6) return out;   /* 비교군을 나누기엔 기록이 아직 적다 */
+
+    /* 원인 후보 토큰 → 기록된 날짜 집합 (‘전날’ 비교를 위해 날짜 그대로 보관) */
+    const tokenDays = new Map();
+    entries().forEach(e => {
+      if (!e || !e.date || TRIGGER_SKIP_CATS[e.cat]) return;
+      const toks = new Set();
+      const addTok = t => { const c = cleanToken(t); if (c) toks.add(c); };
+      addTok(e.name);
+      (e.tags || []).forEach(addTok);
+      (e.foodTags || []).forEach(addTok);
+      toks.forEach(t => {
+        if (!tokenDays.has(t)) tokenDays.set(t, new Set());
+        tokenDays.get(t).add(e.date);
+      });
+    });
+
+    /* 원인 기저율 75%↑ = 매일 하는 습관 → 상관 패턴 제외 */
+    const excludedTokens = new Set();
+    tokenDays.forEach((set, t) => {
+      let n = 0; universe.forEach(d => { if (set.has(d)) n++; });
+      if (n / total >= 0.75) excludedTokens.add(t);
+    });
+    /* 카테고리 자체가 매일이면(운동 등) 그 라벨을 제외 안내에 조용히 표시 */
+    const catDays = {};
+    entries().forEach(e => {
+      if (!e || !e.date || !e.cat) return;
+      if (!catDays[e.cat]) catDays[e.cat] = new Set();
+      catDays[e.cat].add(e.date);
+    });
+    Object.keys(catDays).forEach(cat => {
+      if (cat === 'sleep' || cat === 'symptom' || cat === 'condition' || cat === 'memo') return;
+      let n = 0; universe.forEach(d => { if (catDays[cat].has(d)) n++; });
+      if (n / total >= 0.75 && HL.CAT[cat]) excluded.add(HL.CAT[cat].short);
+    });
+
+    /* 증상 기저율 75%↑ = 늘 있는 만성 증상 → 제외 */
+    const activeSyms = [];
+    symptomList().filter(s => s.name !== '수면' && s.days >= 3).forEach(s => {
+      const set = symptomDateSet(s.name);
+      let n = 0; universe.forEach(d => { if (set.has(d)) n++; });
+      if (n / total >= 0.75) { excluded.add(s.name); return; }
+      activeSyms.push({ name: s.name, set: set });
+    });
+
+    const tokens = Array.from(tokenDays.keys()).filter(t => !excludedTokens.has(t));
+
+    activeSyms.forEach(sym => {
       let best = null;
       ['prev', 'same'].forEach(scope => {
-        const tokenDays = new Map();
-        days.forEach(d => {
-          const target = scope === 'prev' ? HL.addDays(d, -1) : d;
-          entries().forEach(e => {
-            if (e.date !== target) return;
-            if (e.cat === 'symptom') return;
-            (e.tags || []).forEach(t => {
-              if (!tokenDays.has(t)) tokenDays.set(t, new Set());
-              tokenDays.get(t).add(d);
-            });
-          });
-        });
-        tokenDays.forEach((set, t) => {
-          if (/^1잔$/.test(t)) return;
-          const cov = set.size;
-          if (cov < Math.max(2, Math.ceil(days.length * 0.66))) return;
-          if (!best || cov > best.cov) best = { token: t, cov, scope };
+        tokens.forEach(t => {
+          const set = tokenDays.get(t);
+          const causePresent = scope === 'prev'
+            ? d => set.has(HL.addDays(d, -1))
+            : d => set.has(d);
+          const g = compareGroups(universe, causePresent, sym.set);
+          /* 최소 표본: 원인 O 날 ≥3 · 원인 X 날 ≥3 · 증상 O 날 ≥3 · 겹친 날 ≥2 */
+          if (g.o < 3 || g.x < 3 || g.symAll < 3 || g.both < 2) return;
+          if (g.o / total >= 0.75) return;
+          const diff = g.p1 - g.p0;
+          const lift = g.p0 > 0 ? g.p1 / g.p0 : Infinity;
+          /* 채택: +25%p 이상 상승 AND (원인 없던 날 0% 이거나 lift ≥1.4) */
+          if (diff < 0.25 - 1e-9) return;
+          if (g.p0 > 0 && lift < 1.4) return;
+          const score = diff + (TRIGGER_PREF[t] ? 0.0005 : 0) + (lift === Infinity ? 0.001 : 0);
+          if (!best || score > best.score) best = { token: t, scope: scope, g: g, diff: diff, lift: lift, score: score };
         });
       });
-      if (best && best.cov >= 2) {
-        out.push({
-          kind: 'trigger', cls: '', title: best.token + ' → ' + (best.scope === 'prev' ? '다음 날 ' : '같은 날 ') + s.name,
-          pct: pct(best.cov, days.length), frac: best.cov + '/' + days.length,
-          desc: '‘' + s.name + '’ 기록이 있던 ' + days.length + '일 중 ' + best.cov + '일에 ' + (best.scope === 'prev' ? '전날 ' : '') + '‘' + best.token + '’ 기록이 겹쳤어요.',
-          strength: best.cov
-        });
-      }
+      if (!best) return;
+      const g = best.g;
+      const when = best.scope === 'prev' ? '전날' : '같은 날';
+      out.push({
+        kind: 'trigger', cls: '',
+        title: when + ' ‘' + best.token + '’ → ' + (best.scope === 'prev' ? '다음 날 ' : '같은 날 ') + sym.name,
+        pct: pct(g.both, g.o),
+        frac: frac(g.both, g.o) + ' vs ' + frac(g.symX, g.x),
+        desc: (best.scope === 'prev'
+          ? '전날 ‘' + best.token + '’ 기록이 있던 날의 다음 날은 ‘' + sym.name + '’ 기록이 '
+          : '같은 날 ‘' + best.token + '’ 기록이 있던 날은 ‘' + sym.name + '’ 기록이 ') +
+          pct(g.both, g.o) + '%(' + frac(g.both, g.o) + '), ' +
+          (best.scope === 'prev' ? '전날 기록이 없던 날은 ' : '없던 날은 ') +
+          pct(g.symX, g.x) + '%(' + frac(g.symX, g.x) + ') 기록됐어요.',
+        strength: Math.round(best.diff * 1000) / 1000
+      });
     });
     return out;
   }
 
-  function periodPatterns() {
+  function periodPatterns(universe, excluded) {
     const out = [];
     const win = periodWindow();
     if (!win.size) return out;
-    const targets = ['유독 피로', '졸림', '눈 가려움', '어깨 담', '두통', '불면'].filter(n => symptomDays(n).length >= 2);
+    const total = universe.length;
+    if (total < 6) return out;
+    const insideDays = universe.filter(d => win.has(d));
+    const outsideDays = universe.filter(d => !win.has(d));
+    if (insideDays.length < 2 || outsideDays.length < 3) return out;
+    if (insideDays.length / total >= 0.75) return out;
+    const targets = ['유독 피로', '졸림', '눈 가려움', '어깨 담', '두통', '불면'];
     targets.forEach(n => {
-      const days = symptomDays(n);
-      const inside = days.filter(d => win.has(d)).length;
-      if (inside >= 2 && inside / days.length >= 0.5) {
-        out.push({
-          kind: 'period', cls: 'p-pink', title: n + ' · 생리 전후에 몰려요',
-          pct: pct(inside, days.length), frac: inside + '/' + days.length,
-          desc: '‘' + n + '’ 기록이 있던 ' + days.length + '일 중 ' + inside + '일이 생리 시작 5일 전 ~ 2일 뒤였어요.',
-          strength: inside
-        });
-      }
+      const set = symptomDateSet(n);
+      let inSym = 0, outSym = 0;
+      insideDays.forEach(d => { if (set.has(d)) inSym++; });
+      outsideDays.forEach(d => { if (set.has(d)) outSym++; });
+      const all = inSym + outSym;
+      if (all / total >= 0.75) { if (all >= 3) excluded.add(n); return; }
+      if (inSym < 2) return;
+      const p1 = inSym / insideDays.length, p0 = outSym / outsideDays.length;
+      if (p1 - p0 < 0.20 - 1e-9) return;
+      out.push({
+        kind: 'period', cls: 'p-pink', title: '‘' + n + '’ · 생리 전후에 몰려요',
+        pct: pct(inSym, insideDays.length),
+        frac: frac(inSym, insideDays.length) + ' vs ' + frac(outSym, outsideDays.length),
+        desc: '생리 전후(시작 5일 전~2일 뒤) 날은 ‘' + n + '’ 기록이 ' + pct(inSym, insideDays.length) + '%(' + frac(inSym, insideDays.length) + '), 그 밖의 날은 ' + pct(outSym, outsideDays.length) + '%(' + frac(outSym, outsideDays.length) + ') 기록됐어요.',
+        strength: Math.round((p1 - p0) * 1000) / 1000
+      });
     });
     return out;
   }
@@ -119,7 +231,7 @@
           kind: 'bp-period', cls: 'p-blue', title: '생리 중 혈압이 ' + (d > 0 ? '+' : '') + d + ' mmHg',
           pct: Math.abs(d), frac: onP.length + '회 / ' + offP.length + '회',
           desc: '생리 기간 측정 ' + onP.length + '회 평균 ' + Math.round(avg(onP.map(b => b.sys))) + 'mmHg, 그 외 ' + offP.length + '회 평균 ' + Math.round(avg(offP.map(b => b.sys))) + 'mmHg 였어요.',
-          strength: Math.abs(d)
+          strength: Math.abs(d) / 100
         });
       }
     }
@@ -131,37 +243,86 @@
           kind: 'bp-caff', cls: 'p-blue', title: '카페인 있는 날 혈압이 ' + (d > 0 ? '+' : '') + d + ' mmHg',
           pct: Math.abs(d), frac: onC.length + '회 / ' + offC.length + '회',
           desc: '카페인을 기록한 날 측정 ' + onC.length + '회 평균 ' + Math.round(avg(onC.map(b => b.sys))) + 'mmHg, 없는 날 ' + offC.length + '회 평균 ' + Math.round(avg(offC.map(b => b.sys))) + 'mmHg 였어요.',
-          strength: Math.abs(d)
+          strength: Math.abs(d) / 100
         });
       }
     }
     return out;
   }
 
-  function sleepPatterns() {
+  /* v36 — 수면 이상 신호 3종(늦은 취침 · 6시간 미만 · 설침)을 각각 비교군과 견준다.
+     ‘수면을 했다 → 다음 날 졸림’ 같은 단순 수면 여부는 보지 않는다. */
+  HL.SLEEP_LATE_START_H = 6;   /* 00:00 ~ 05:59 취침이면 늦은 취침 (23:59는 아님) */
+  HL.isLateBedtime = function (t) {
+    const m = HL.timeToMin(t);
+    return m != null && m >= 0 && m < HL.SLEEP_LATE_START_H * 60;
+  };
+
+  function sleepPatterns(universe, excluded) {
     const out = [];
-    const nights = HL.sleepNights();
-    if (nights.length < 3) return out;
-    const hours = {};
-    nights.forEach(e => { hours[e.date] = HL.sleepHours(e); });
-    ['유독 피로', '졸림'].forEach(name => {
-      const days = symptomDays(name);
-      if (days.length < 2) return;
-      let short = 0, measured = 0;
-      days.forEach(d => {
-        const prev = hours[HL.addDays(d, -1)] != null ? hours[HL.addDays(d, -1)] : hours[d];
-        if (prev == null) return;
-        measured++;
-        if (prev < HL.SLEEP_SHORT_H) short++;
+    const nights = entries().filter(e => e && e.cat === 'sleep' && e.date);
+    if (nights.length < 4) return out;
+
+    const wake = e => HL.sleepEndDateOf(e) || e.date;
+    const sulText = e => String(e.name || '') + ' ' + String(e.memo || '') + ' ' + String(e.note || '');
+    const isSul = e => e.quality === '설침' || /설침/.test(sulText(e));
+    const isLate = e => (e.sleepStart ? HL.isLateBedtime(e.sleepStart) : null);
+    const isShort = e => { const h = HL.sleepHours(e); return h == null ? null : h < HL.SLEEP_SHORT_H; };
+
+    const signals = [
+      { key: 'late', label: '늦은 취침(12시 이후)', phrase: '늦은 취침(00:00 이후)이던 밤', test: isLate },
+      { key: 'short', label: '6시간 미만 수면', phrase: '잠을 6시간 미만으로 잔 밤', test: isShort },
+      { key: 'restless', label: '수면 설침', phrase: '수면을 설친 밤', test: isSul }
+    ];
+
+    const condLow = new Set();
+    entries().forEach(e => {
+      if (e.cat !== 'condition') return;
+      const c = e.cond || e.name || '';
+      if (c === '저조' || c === '나쁨' || (e.condScore && e.condScore <= 2)) condLow.add(e.date);
+    });
+    const symptomDateSetCache = {};
+    const outcomes = [
+      { label: '졸림', has: d => symptomDateSetCache['졸림'].has(d) },
+      { label: '유독 피로', has: d => symptomDateSetCache['유독 피로'].has(d) },
+      { label: '두통', has: d => symptomDateSetCache['두통'].has(d) },
+      { label: '어깨 담', has: d => symptomDateSetCache['어깨 담'].has(d) },
+      { label: '컨디션 저조/나쁨', has: d => condLow.has(d) }
+    ];
+    ['졸림', '유독 피로', '두통', '어깨 담'].forEach(n => { symptomDateSetCache[n] = symptomDateSet(n); });
+
+    signals.forEach(sig => {
+      const rated = [];
+      nights.forEach(e => {
+        const v = sig.test(e);
+        if (v == null) return;
+        rated.push({ d: wake(e), v: !!v });
       });
-      if (measured >= 2 && short / measured >= 0.6) {
+      const O = rated.filter(n => n.v), X = rated.filter(n => !n.v);
+      if (O.length < 2 || X.length < 2) return;
+      const base = O.length / (O.length + X.length);
+      if (base >= 0.75) { excluded.add(sig.label); return; }
+
+      outcomes.forEach(o => {
+        const onO = O.filter(n => o.has(n.d)).length;
+        const onX = X.filter(n => o.has(n.d)).length;
+        const all = onO + onX;
+        if (all / (O.length + X.length) >= 0.75) { if (all >= 3) excluded.add(o.label); return; }
+        /* 최소 표본: 신호 O ≥2 · 신호 X ≥2 · 겹친 날 ≥2 */
+        if (onO < 2) return;
+        const p1 = onO / O.length, p0 = onX / X.length;
+        const diff = p1 - p0;
+        const lift = p0 > 0 ? p1 / p0 : Infinity;
+        if (diff < 0.25 - 1e-9) return;
+        if (p0 > 0 && lift < 1.3) return;
         out.push({
-          kind: 'sleep', cls: 'p-blue', title: '잠이 짧은 다음 날 ' + name,
-          pct: pct(short, measured), frac: short + '/' + measured,
-          desc: '‘' + name + '’ 기록이 있던 날 중 수면을 함께 적은 ' + measured + '일 가운데 ' + short + '일은 전날 잠이 6시간보다 짧았어요.',
-          strength: short
+          kind: 'sleep', cls: 'p-blue', title: sig.label + ' → 다음 날 ' + o.label,
+          pct: pct(onO, O.length),
+          frac: frac(onO, O.length) + ' vs ' + frac(onX, X.length),
+          desc: sig.phrase + ' 다음 날은 ‘' + o.label + '’ 기록이 ' + pct(onO, O.length) + '%(' + frac(onO, O.length) + '), 그렇지 않은 밤 다음 날은 ' + pct(onX, X.length) + '%(' + frac(onX, X.length) + ') 기록됐어요.',
+          strength: Math.round(diff * 1000) / 1000
         });
-      }
+      });
     });
     return out;
   }
@@ -180,20 +341,24 @@
     return { full, tracked, pct: pct(full, tracked) };
   }
 
-  HL.computePatterns = function () {
+  function analyzePatterns() {
+    const universe = recordDays();
+    const excluded = new Set();
     let list = []
-      .concat(periodPatterns())
-      .concat(sleepPatterns())
-      .concat(triggerPatterns())
+      .concat(triggerPatterns(universe, excluded))
+      .concat(sleepPatterns(universe, excluded))
+      .concat(periodPatterns(universe, excluded))
       .concat(bpPatterns());
-    list.sort((a, b) => (b.pct - a.pct) || (b.strength - a.strength));
+    list.sort((a, b) => (b.strength - a.strength) || (b.pct - a.pct));
     const seen = new Set();
     list = list.filter(p => {
       if (seen.has(p.title)) return false;
       seen.add(p.title); return true;
-    }).slice(0, 5);
-    return list;
-  };
+    }).slice(0, 6);
+    return { list: list, excluded: Array.from(excluded) };
+  }
+  HL.patternInfo = function () { return analyzePatterns(); };
+  HL.computePatterns = function () { return analyzePatterns().list; };
 
   /* ---------------- 칩 목록 ---------------- */
   function chipsData() {
@@ -952,7 +1117,11 @@
   else bindHosp();
 
   /* ---------------- 패턴 화면 ---------------- */
-  HL.PAT_TABS = ['browse', 'pattern', 'issues', 'hospital'];
+  HL.PAT_TABS = ['browse', 'pattern', 'issues'];
+  HL.renderHospital = function () {
+    const el = $('#hospitalCard');
+    if (el) el.innerHTML = hospitalHtml();
+  };
 
   HL.setPatTab = function (tab) {
     if (HL.PAT_TABS.indexOf(tab) === -1) tab = 'browse';
@@ -970,7 +1139,7 @@
     if (HL.PAT_TABS.indexOf(tab) === -1) tab = 'browse';
     if (HL.state.detail) tab = 'browse';
 
-    const panes = { browse: ov, pattern: $('#patternPane'), issues: $('#issuePane'), hospital: $('#hospitalPane') };
+    const panes = { browse: ov, pattern: $('#patternPane'), issues: $('#issuePane') };
     HL.$$('#patTabs .subtab').forEach(b => {
       const on = b.getAttribute('data-ptab') === tab;
       b.classList.toggle('is-on', on);
@@ -1007,20 +1176,23 @@
       '<div class="bg-head" style="margin-top:2px"><h3 style="color:#B5B1BC">기록된 항목 ' + totalItems + '개 · 눌러서 몰아보기</h3></div>';
 
     /* 패턴 */
-    const pats = HL.computePatterns();
+    const pinfo = analyzePatterns();
+    const pats = pinfo.list;
     const supp = suppAdherence();
     $('#patternCard').innerHTML =
-      '<div class="pat-head"><h3>발견한 패턴</h3><span class="n">기록에서 자동 계산</span></div>' +
+      '<div class="pat-head"><h3>발견한 패턴</h3><span class="n">비교군과 자동 계산</span></div>' +
       (pats.length ? pats.map(p =>
-        '<div class="pattern ' + p.cls + '"><div class="pt"><b>' + esc(p.title) + '</b><em>' + p.frac + ' · ' + p.pct + '%</em></div>' +
+        '<div class="pattern ' + p.cls + '"><div class="pt"><b>' + esc(p.title) + '</b><em>' + esc(p.frac) + ' · ' + p.pct + '%</em></div>' +
         '<p>' + esc(p.desc) + '</p></div>'
-      ).join('') : '<p class="pat-empty">기록이 더 쌓이면 패턴을 찾아 드려요. 증상과 그날의 생활(카페인·야식·수면·생리)을 함께 남겨 주세요.</p>') +
+      ).join('') : '<p class="pat-empty">아직 비교군을 두고 확실하게 겹치는 패턴이 없어요. 평소와 다른 날(늦은 취침·야식·설침 등) 기록이 쌓이면 자동으로 올라와요.</p>') +
+      (pinfo.excluded.length ? '<p class="pat-excl"><b>매일 기록 중(비교군 부족)</b> ' + esc(pinfo.excluded.join(', ')) + '</p>' : '') +
       (supp ? '<div class="pattern"><div class="pt"><b>영양제 루틴 지난 30일</b><em>' + supp.full + '/' + supp.tracked + ' · ' + supp.pct + '%</em></div>' +
         '<p>영양제를 체크한 ' + supp.tracked + '일 중 ' + supp.full + '일은 세트를 모두 챙겼어요.</p></div>' : '') +
-      '<p class="lnk-note">패턴은 진단이 아니에요. 겹치는 기록을 보여주는 참고용이에요.</p>';
+      '<p class="lnk-note">기록을 추가·수정·삭제할 때와 이 탭을 열 때마다 실시간으로 다시 계산돼요.</p>' +
+      '<p class="lnk-note">패턴은 진단이 아니에요. 비교군과 겹치는 기록을 보여주는 참고용이에요.</p>';
 
-    /* 병원 */
-    $('#hospitalCard').innerHTML = hospitalHtml();
+    /* 병원 (v36 — 병원·검진 탭의 진료 이력으로 이동) */
+    HL.renderHospital();
 
     /* 몸 불편 관리 */
     if (HL.renderIssues) HL.renderIssues();

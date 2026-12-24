@@ -33,7 +33,30 @@
     const ck = $('#view-checkup');
     if (ck) ck.hidden = v !== 'checkup';
     if (v === 'patterns') HL.renderPatterns();
-    if (v === 'checkup' && HL.renderCheckup) HL.renderCheckup();
+    if (v === 'checkup') HL.renderCheckupView();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  /* v36 — 병원·검진 탭 안 서브탭: 진료 이력(hosp) · 건강검진(checkup) */
+  HL.CK_TABS = ['hosp', 'checkup'];
+  HL.renderCheckupView = function () {
+    const tab = HL.CK_TABS.indexOf(HL.state.ckTab) === -1 ? 'hosp' : HL.state.ckTab;
+    HL.$$('#hospTabs .subtab').forEach(b => {
+      const on = b.getAttribute('data-ctab') === tab;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    const hp = $('#hospitalPane'), cp = $('#checkupPane');
+    if (hp) hp.hidden = tab !== 'hosp';
+    if (cp) cp.hidden = tab !== 'checkup';
+    if (tab === 'hosp' && HL.renderHospital) HL.renderHospital();
+    if (tab === 'checkup' && HL.renderCheckup) HL.renderCheckup();
+  };
+  HL.setCkTab = function (tab) {
+    if (HL.CK_TABS.indexOf(tab) === -1) tab = 'hosp';
+    HL.state.ckTab = tab;
+    HL.save();
+    HL.renderCheckupView();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -107,10 +130,16 @@
       if (ev.target.closest('[data-clear-filter]')) HL.clearCalFilter();
     });
 
-    /* v14 — 패턴·병원 서브탭 (몰아보기 · 패턴 · 불편 관리 · 병원) */
+    /* v36 — 분석 서브탭 (모아보기 · 패턴 찾기 · 불편 관리) */
     $('#patTabs').addEventListener('click', ev => {
       const b = ev.target.closest('[data-ptab]');
       if (b) HL.setPatTab(b.getAttribute('data-ptab'));
+    });
+    /* v36 — 병원·검진 서브탭 (진료 이력 · 건강검진) */
+    const hospTabs = $('#hospTabs');
+    if (hospTabs) hospTabs.addEventListener('click', ev => {
+      const b = ev.target.closest('[data-ctab]');
+      if (b) HL.setCkTab(b.getAttribute('data-ctab'));
     });
 
     $('#grid').addEventListener('click', ev => {
@@ -321,6 +350,7 @@
     HL.initMic();
     HL.renderAll();
     if (HL.renderCheckup) HL.renderCheckup();
+    HL.renderCheckupView();
     maybeWelcome();
     setupKeyboard();
     if (HL.whFromUrl && HL.whFromUrl()) HL.toast('운동 허브 방을 연결했어요');
@@ -346,6 +376,9 @@
     condDayEntry: k => HL.condDayEntry(k),
     setView: HL.setView,
     setPatTab: t => HL.setPatTab(t),
+    setCkTab: t => HL.setCkTab(t),
+    renderCheckupView: () => HL.renderCheckupView(),
+    patternInfo: () => HL.patternInfo ? HL.patternInfo() : { list: HL.computePatterns(), excluded: [] },
     calFilter: () => HL.calFilter(),
     toggleCalFilter: c => HL.toggleCalFilter(c),
     toggleCalExpand: () => HL.toggleCalExpand(),

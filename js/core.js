@@ -502,7 +502,7 @@ window.HL = window.HL || {};
 
   /* ---------------- 저장소 ---------------- */
   HL.NAME = '바디체크';
-  HL.TAGLINE = '건강 · 컨디션 · 패턴';
+  HL.TAGLINE = '건강 · 컨디션 · 분석';
   HL.KEY = 'healthlog:v1';
   HL.SAFETY_KEY = 'healthlog:v1:safety';   /* 초기화 직전 자동 안전 백업 (1개 보관) */
   HL.suppItemsFor = function (date) {
@@ -585,6 +585,7 @@ window.HL = window.HL || {};
     calFilter: [],
     calExpand: false,
     patTab: 'browse',
+    ckTab: 'hosp',
     /* v26 — 내가 등록한 말 → 카테고리 (한 줄 기록 자동 분류 학습) */
     learned: {},
     seeded: false
@@ -771,7 +772,8 @@ window.HL = window.HL || {};
         issues: Array.isArray(s.issues) ? s.issues : [],
         calFilter: Array.isArray(s.calFilter) ? s.calFilter.filter(c => HL.CAT[c]) : [],
         calExpand: !!s.calExpand,
-        patTab: typeof s.patTab === 'string' ? s.patTab : 'browse',
+        patTab: (typeof s.patTab === 'string' && ['browse', 'pattern', 'issues'].indexOf(s.patTab) !== -1) ? s.patTab : 'browse',
+        ckTab: (s.ckTab === 'checkup' || s.ckTab === 'hosp') ? s.ckTab : 'hosp',
         learned: (s.learned && typeof s.learned === 'object' && !Array.isArray(s.learned)) ? s.learned : {}
       });
       Object.keys(out.learned).forEach(k => {
@@ -1131,6 +1133,7 @@ window.HL = window.HL || {};
     s.calFilter = HL.state.calFilter || [];
     s.calExpand = !!HL.state.calExpand;
     s.patTab = HL.state.patTab || 'browse';
+    s.ckTab = HL.state.ckTab || 'hosp';
     s.supp = s.supp || {};
     s.supp.products = (HL.state.supp && HL.state.supp.products) || [];
     HL.state = s;

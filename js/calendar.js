@@ -564,11 +564,13 @@
     if (cat === 'symptom') {
       const chips = inlineQuickNames('symptom');
       const ints = [['약함', '약'], ['보통', '중'], ['심함', '심']];
-      return '<div class="ipanel" data-panel="symptom">' +
+      /* v36 — 2줄 구조: 1줄 자주 쓰는 증상 칩(가로 스크롤 · 전체 너비), 2줄 정도 + 직접 입력 + 추가 */
+      return '<div class="ipanel two" data-panel="symptom">' +
         '<div class="pchips" role="group" aria-label="자주 쓰는 증상">' + chips.map(n => '<button class="pchip" type="button" data-quick="symptom" data-name="' + esc(n) + '">' + esc(n) + '</button>').join('') + '</div>' +
+        '<div class="prow">' +
         '<div class="pint" role="group" aria-label="증상 정도">' + ints.map(p => '<button type="button" data-sint="' + p[0] + '" class="' + (inlineSymptomInt === p[0] ? 'on' : '') + '" aria-pressed="' + (inlineSymptomInt === p[0] ? 'true' : 'false') + '">' + p[1] + '</button>').join('') + '</div>' +
         '<input class="pin" type="text" data-in="symptom" placeholder="직접 입력" aria-label="증상 직접 입력" autocomplete="off" maxlength="24" enterkeyhint="done">' +
-        '<button class="pgo" type="button" data-act="add-symptom">추가</button></div>';
+        '<button class="pgo" type="button" data-act="add-symptom">추가</button></div></div>';
     }
     if (cat === 'exercise') {
       const chips = inlineQuickNames('exercise');

@@ -4,18 +4,18 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#FBFAF8" />
-<meta name="description" content="바디체크 — 혈압·체중·인바디·수면·증상·컨디션·생리 주기·병원 기록과 건강검진 연도별 비교" />
+<meta name="description" content="바디체크 — 혈압·체중·인바디·수면·증상·컨디션·생리 주기·병원·건강검진 기록과 패턴 분석" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="apple-mobile-web-app-title" content="바디체크" />
-<title>바디체크 — 건강 · 컨디션 · 패턴</title>
+<title>바디체크 — 건강 · 컨디션 · 분석</title>
 <link rel="manifest" href="./manifest.webmanifest" />
 <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
 <link rel="icon" href="./favicon-32.png" sizes="32x32" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="./app.css?v=35" />
+<link rel="stylesheet" href="./app.css?v=36" />
 </head>
 <body>
 <div class="app" id="app">
@@ -24,7 +24,7 @@
   <header class="topbar">
     <div class="brand">
       <h1 id="appName">바디체크</h1>
-      <p>건강 · 컨디션 · 패턴</p>
+      <p>건강 · 컨디션 · 분석</p>
     </div>
     <div class="top-actions">
       <button class="doctor-btn" id="doctorBtn" type="button" aria-haspopup="dialog">
@@ -43,9 +43,9 @@
 
   <!-- ================= tabs ================= -->
   <div class="seg three" id="seg" data-view="calendar" role="tablist" aria-label="보기 전환">
-    <button class="seg-btn is-on" type="button" role="tab" aria-selected="true" data-view="calendar">달력</button>
-    <button class="seg-btn" type="button" role="tab" aria-selected="false" data-view="patterns">패턴 · 병원</button>
-    <button class="seg-btn" type="button" role="tab" aria-selected="false" data-view="checkup">건강검진</button>
+    <button class="seg-btn is-on" type="button" role="tab" aria-selected="true" data-view="calendar">기록</button>
+    <button class="seg-btn" type="button" role="tab" aria-selected="false" data-view="patterns">분석</button>
+    <button class="seg-btn" type="button" role="tab" aria-selected="false" data-view="checkup">병원·검진</button>
     <span class="seg-thumb" aria-hidden="true"></span>
   </div>
 
@@ -97,13 +97,12 @@
     <p class="foot-note" id="calFoot">기록은 이 기기에 저장돼요 · 설정에서 백업할 수 있어요</p>
   </section>
 
-  <!-- ================= patterns view ================= -->
-  <section class="view" id="view-patterns" role="tabpanel" aria-label="패턴과 병원" hidden>
-    <div class="subtabs" id="patTabs" role="tablist" aria-label="패턴·병원 보기">
-      <button class="subtab is-on" type="button" role="tab" aria-selected="true" data-ptab="browse">몰아보기</button>
-      <button class="subtab" type="button" role="tab" aria-selected="false" data-ptab="pattern">패턴</button>
+  <!-- ================= analysis view (v36 — 분석) ================= -->
+  <section class="view" id="view-patterns" role="tabpanel" aria-label="분석" hidden>
+    <div class="subtabs" id="patTabs" role="tablist" aria-label="분석 보기">
+      <button class="subtab is-on" type="button" role="tab" aria-selected="true" data-ptab="browse">모아보기</button>
+      <button class="subtab" type="button" role="tab" aria-selected="false" data-ptab="pattern">패턴 찾기</button>
       <button class="subtab" type="button" role="tab" aria-selected="false" data-ptab="issues">불편 관리</button>
-      <button class="subtab" type="button" role="tab" aria-selected="false" data-ptab="hospital">병원</button>
     </div>
 
     <div id="patternsOverview">
@@ -116,8 +115,8 @@
 
     <div id="patternPane" hidden>
       <div class="p-head">
-        <h2>발견한 패턴</h2>
-        <p>기록이 겹치는 날을 자동으로 계산해요</p>
+        <h2>패턴 찾기</h2>
+        <p>평소와 다른 날을 비교군과 함께 견줘 봐요</p>
       </div>
       <section class="card pat-card" id="patternCard"></section>
     </div>
@@ -126,42 +125,49 @@
       <div id="issueList"></div>
     </div>
 
-    <div id="hospitalPane" hidden>
+    <div id="itemDetail" hidden></div>
+  </section>
+
+  <!-- ================= hospital · checkup view (v36 — 병원·검진 통합) ================= -->
+  <section class="view" id="view-checkup" role="tabpanel" aria-label="병원·검진" hidden>
+    <div class="subtabs" id="hospTabs" role="tablist" aria-label="병원·검진 보기">
+      <button class="subtab is-on" type="button" role="tab" aria-selected="true" data-ctab="hosp">진료 이력</button>
+      <button class="subtab" type="button" role="tab" aria-selected="false" data-ctab="checkup">건강검진</button>
+    </div>
+
+    <div id="hospitalPane">
       <div class="p-head">
-        <h2>병원 이력</h2>
+        <h2>진료 이력</h2>
         <p>진료·처방·다음 진료일을 한 줄씩 모아 봐요</p>
       </div>
       <section class="card hosp-card" id="hospitalCard"></section>
     </div>
 
-    <div id="itemDetail" hidden></div>
-  </section>
-
-  <!-- ================= checkup view ================= -->
-  <section class="view" id="view-checkup" role="tabpanel" aria-label="건강검진" hidden>
-    <div class="p-head">
-      <h2>건강검진</h2>
-      <p>연도별 수치를 나란히 놓고, 결과지 원본을 그대로 보관해요</p>
-    </div>
-
-    <section class="card ck-actions-card">
-      <div class="ck-actions">
-        <button class="ck-act primary" id="ckUpload" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4.5"/><path d="M7 9.5 12 4.5l5 5"/><path d="M5 19.5h14"/></svg>
-          검진 원본 올리기
-        </button>
-        <button class="ck-act" id="ckPaste" type="button">JSON 붙여넣기</button>
-        <button class="ck-act" id="ckAdd" type="button">직접 입력</button>
+    <div id="checkupPane" hidden>
+      <div class="p-head">
+        <h2>건강검진</h2>
+        <p>연도별 수치를 나란히 놓고, 결과지 원본을 그대로 보관해요</p>
       </div>
-      <p class="ck-note">PDF·사진 여러 장을 올릴 수 있어요 · 외부로 보내지 않고 이 기기(IndexedDB)에만 저장돼요</p>
-      <input id="ckFileInput" type="file" accept="application/pdf,image/*" multiple hidden />
-    </section>
 
-    <section class="card ck-years" id="ckYears"></section>
-    <section class="card ck-compare" id="ckCompare"></section>
-    <section class="card ck-files" id="ckFiles"></section>
+      <section class="card ck-actions-card">
+        <div class="ck-actions">
+          <button class="ck-act primary" id="ckUpload" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4.5"/><path d="M7 9.5 12 4.5l5 5"/><path d="M5 19.5h14"/></svg>
+            검진 원본 올리기
+          </button>
+          <button class="ck-act" id="ckPaste" type="button">JSON 붙여넣기</button>
+          <button class="ck-act" id="ckAdd" type="button">직접 입력</button>
+        </div>
+        <p class="ck-note">PDF·사진 여러 장을 올릴 수 있어요 · 외부로 보내지 않고 이 기기(IndexedDB)에만 저장돼요</p>
+        <input id="ckFileInput" type="file" accept="application/pdf,image/*" multiple hidden />
+      </section>
 
-    <p class="foot-note">검진 원본은 이 기기에만 보관돼요 · 폰을 바꾸기 전에 원본을 따로 백업해 두세요</p>
+      <section class="card ck-years" id="ckYears"></section>
+      <section class="card ck-compare" id="ckCompare"></section>
+      <section class="card ck-files" id="ckFiles"></section>
+
+      <p class="foot-note">검진 원본은 이 기기에만 보관돼요 · 폰을 바꾸기 전에 원본을 따로 백업해 두세요</p>
+    </div>
   </section>
 
 </div>
@@ -591,16 +597,16 @@
 <div class="toast" id="toast" hidden></div>
 
 <noscript><p style="padding:24px;text-align:center;font-size:13px">이 앱은 자바스크립트가 필요해요.</p></noscript>
-<script src="./js/core.js?v=35"></script>
-<script src="./js/db.js?v=35"></script>
-<script src="./js/parse.js?v=35"></script>
-<script src="./js/calendar.js?v=35"></script>
-<script src="./js/patterns.js?v=35"></script>
-<script src="./js/issues.js?v=35"></script>
-<script src="./js/sheets.js?v=35"></script>
-<script src="./js/checkup.js?v=35"></script>
-<script src="./js/supp.js?v=35"></script>
-<script src="./js/wh.js?v=35"></script>
-<script src="./js/main.js?v=35"></script>
+<script src="./js/core.js?v=36"></script>
+<script src="./js/db.js?v=36"></script>
+<script src="./js/parse.js?v=36"></script>
+<script src="./js/calendar.js?v=36"></script>
+<script src="./js/patterns.js?v=36"></script>
+<script src="./js/issues.js?v=36"></script>
+<script src="./js/sheets.js?v=36"></script>
+<script src="./js/checkup.js?v=36"></script>
+<script src="./js/supp.js?v=36"></script>
+<script src="./js/wh.js?v=36"></script>
+<script src="./js/main.js?v=36"></script>
 </body>
 </html>
