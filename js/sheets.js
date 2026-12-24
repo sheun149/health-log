@@ -663,12 +663,14 @@
   /* ---------------- 음성 ---------------- */
   /* iOS Safari는 SpeechRecognition 인스턴스를 다시 쓰면 두 번째부터 결과를 못 준다.
      → 누를 때마다 이전 인스턴스·타이머를 확실히 끊고 새로 만든다.
-     v35 — 자동 저장을 없앴다. 말이 끝나면 인식된 문장을 입력칸에 두고,
-     수현님이 눈으로 확인·수정한 뒤 ↑ 를 눌러야 저장된다. (continuous = false · 중복 조각 정리) */
+     v35 — continuous = false · 중복 조각 정리(dedupeFragments)는 그대로 유지.
+     v37 — 자동 올리기 복원: 말이 끝나고 최종 문장이 있으면 ↑ 없이 자동으로 기록한다.
+     무음·에러·사용자가 마이크를 다시 눌러 멈춘 경우에는 기록하지 않고 입력칸에 남긴다. */
   const MIC_WAIT_FIRST = 6500, MIC_WAIT_IDLE = 7000, MIC_FINALIZE = 1800;
   const MIC_AGAIN = '잘 못 들었어요 · 다시 누르거나 키보드 🎙️ 받아쓰기를 써보세요';
   let recog = null, listening = false;
   let micBase = '', micFin = '', micInt = '', micHeard = false, micStopping = false, micNote = '';
+  let micAutoSent = false, micStopBy = '';
   let micWatch = null, micHide = null;
 
   /* v35 — 인식 결과 조각 중복 정리. 같은 말이 두 번 오거나('콧물', '콧물'),
@@ -697,7 +699,16 @@
   }
   function micText() {
     const seg = dedupeFragments([micFin, micInt]);
-    return [micBase, seg].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+    const base = String(micBase || '').replace(/\s+/g, ' ').trim();
+    if (!seg) return base;
+    if (!base) return seg;
+    if (base.indexOf(seg) !== -1) return base;   /* v37 — 입력칸에 이미 있는 말은 두 번 붙이지 않는다 */
+    let overlap = 0;
+    const max = Math.min(base.length, seg.length);
+    for (let k = max; k >= 2; k--) {
+      if (base.slice(-k) === seg.slice(0, k)) { overlap = k; break; }
+    }
+    return (base + (overlap ? seg.slice(overlap) : ' ' + seg)).replace(/\s+/g, ' ').trim();
   }
   function micPaint() {
     const inp = $('#lineInput');
@@ -724,7 +735,7 @@
     b.setAttribute('aria-label', on ? '음성 인식 멈추기' : '음성으로 한 줄 기록');
   }
   /* 무음·멈춤 워치독 — onresult가 한 번도 안 오거나 마지막 결과 뒤 멈추면 스스로 세션을 끝낸다.
-     v35 — 세션이 끝나도 자동 저장하지 않고 문장을 입력칸에 남긴다. */
+     v37 — 확정 문장 뒤(MIC_FINALIZE)에는 자동으로 기록하고, 결과가 아예 없으면 다시 눌러 달라고 안내한다. */
   function micWatchArm(r, ms, kind) {
     if (micWatch) { clearTimeout(micWatch); micWatch = null; }
     micWatch = setTimeout(() => {
@@ -745,7 +756,7 @@
       try { r.abort(); } catch (e) {}
     }
     listening = false; micStopping = false;
-    micBase = ''; micFin = ''; micInt = ''; micHeard = false; micNote = '';
+    micBase = ''; micFin = ''; micInt = ''; micHeard = false; micNote = ''; micStopBy = '';
     micUI(false);
   }
   /* 화면을 떠나거나 보내기로 세션을 끊을 때 — 인식·타이머·배지를 함께 정리 */
@@ -754,13 +765,34 @@
     micClear();
     micHideIn(null);
   }
-  /* v35 — 인식이 끝나면 자동 저장하지 않는다.
-     인식된 문장을 입력칸에 그대로 두고 확인·수정 뒤 ↑ 로 저장하게 한다. */
+  /* v37 — 자동 올리기: 말이 끝나면 ↑ 없이 그대로 기록하고 입력칸을 비운다.
+     한 번 발화에 딱 1번만 등록되도록 micAutoSent 가드. submitLine 의 토스트(되돌리기 포함)가 결과를 알려 준다. */
+  function micAutoSubmit(text) {
+    if (micAutoSent) return false;
+    micAutoSent = true;
+    const ok = HL.submitLine(text) !== false;
+    const inp = $('#lineInput');
+    /* 못 알아들은 문장은 지우지 않고 입력칸에 되돌려 고쳐 쓸 수 있게 */
+    if (inp) inp.value = ok ? '' : text;
+    return ok;
+  }
+  /* v37 — 인식이 끝났을 때:
+     · 말이 끝나 최종 문장이 있으면(kind 'end'·'timeout') 자동으로 기록한다.
+     · 에러(no-speech·network …)·중단(aborted)·사용자가 마이크를 다시 눌러 멈춘 경우('user')에는 기록하지 않고
+       인식된 문장을 입력칸에 두고 확인·수정 뒤 ↑ 로 저장하게 한다. */
   function micFinish(kind) {
     const text = micHeard ? micText().trim() : '';
     const had = !!text;
     const note = micNote;
+    const auto = had && !micAutoSent && (kind === 'end' || kind === 'timeout');
     micClear();   /* 여기서 인스턴스·타이머를 모두 끊어 onend·2차 정리의 중복 처리를 막는다 */
+    if (auto) {
+      micHideIn(null);            /* '이렇게 들렸어요' 대신 기록 토스트(✓ … 되돌리기)만 보이게 */
+      if (micAutoSubmit(text)) return;
+      micBanner('이렇게 들렸어요 · ↑ 를 누르면 기록돼요');
+      micHideIn(2600);
+      return;
+    }
     if (had) {
       const inp = $('#lineInput');
       if (inp) inp.value = text;
@@ -778,6 +810,7 @@
     if (!recog || micStopping) return;
     const r = recog;
     micStopping = true;
+    micStopBy = byUser ? 'user' : 'timeout';
     micPaint();
     try { r.stop(); } catch (e) { micFinish(byUser ? 'user' : 'timeout'); return; }
     /* stop() 뒤 onend가 오지 않는 경우(iOS)를 대비한 2차 정리 */
@@ -811,6 +844,7 @@
       const inp = $('#lineInput');
       micBase = inp ? inp.value.trim() : '';
       micFin = ''; micInt = ''; micHeard = false; micStopping = false; micNote = '';
+      micAutoSent = false; micStopBy = '';
       recog = r; listening = true;
       micUI(true);
       micBanner('듣고 있어요… 말씀해 주세요');
@@ -836,7 +870,7 @@
         micFin = dedupeFragments(fin); micInt = dedupeFragments(int);
         micPaint();   /* 확정 전 interim도 입력칸에 바로 반영 */
         micBanner(dedupeFragments([micFin, micInt]) || '듣고 있어요… 말씀해 주세요');
-        /* 확정 문장만 남았으면(iOS가 onend를 안 보낼 때 대비) 세션만 마무리하는 타이머 — 자동 저장하지 않는다 */
+        /* 확정 문장만 남았으면(iOS가 onend를 안 보낼 때 대비) 곧 마무리→자동 기록하는 타이머 */
         if (micFin && !micInt.replace(/\s+/g, '')) micWatchArm(r, MIC_FINALIZE, 'final');
         else micWatchArm(r, MIC_WAIT_IDLE);
       };
@@ -857,7 +891,7 @@
       };
       r.onend = () => {
         if (recog !== r) return;
-        micFinish(micStopping ? 'user' : 'end');
+        micFinish(micStopping ? (micStopBy || 'user') : 'end');
       };
       try { r.start(); } catch (e) {
         micClear();

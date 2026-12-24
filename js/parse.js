@@ -455,9 +455,30 @@
     return t.slice(start, end).trim();
   }
 
+  /* v37 — 단독 강도 말('재채기 약'·'코막힘 중'·'목 뻐근함 심') 판별.
+     '약 먹음'·'약 복용'·'약 처방'처럼 뒤에 복용 말이 오는 '약'은 강도가 아니라 약(medicine)이라 거른다. */
+  function hasLoneIntensity(t, ch) {
+    const re = new RegExp('(?:^|\\s)' + ch + '(?=\\s|$|[,.!?])', 'g');
+    let m;
+    while ((m = re.exec(t))) {
+      const after = t.slice(m.index + m[0].length).replace(/^\s+/, '');
+      if (ch === '약' && /^(?:먹|복용|처방|챙|넣|바|타|드|줄|받|사|놓)/.test(after)) continue;
+      if (ch === '중') {
+        const before = t.slice(0, m.index).trim().split(/\s+/).pop() || '';
+        if (/^(?:운동|산책|식사|외출|진행|치료|기상|수면|작업|공부|통화|이동)$/.test(before)) continue;
+      }
+      return true;
+    }
+    return false;
+  }
+  /* v37 — 강도 말 전수 보강: '약함/약한/약하게/약해/약했/경미', '보통/중간/중정도', '심한/심하게/심했/엄청/되게/많이'와
+     단독 '약'·'중'·'심'까지. '덜 심함'은 약함, '조금 심함'·'좀 심해'처럼 둘이 겹치면 심함 우선. */
   function intensityOf(t) {
-    if (/(심해|심하|심함|너무|유독|계속|종일|하루 종일|못 견|극심|최악)/.test(t)) return '심함';
-    if (/(약간|약하|조금|살짝|좀|가끔)/.test(t)) return '약함';
+    const s = String(t || '');
+    const deol = /덜\s*심/.test(s);
+    if (!deol && (/(심해|심하|심함|심한|심했|너무|유독|계속|종일|하루\s*종일|못\s*견|극심|최악|엄청|되게|많이|꽤\s*심|진짜\s*심)/.test(s) || hasLoneIntensity(s, '심'))) return '심함';
+    if (/(보통|중간|중정도|적당)/.test(s) || hasLoneIntensity(s, '중')) return '보통';
+    if (deol || /(약함|약한|약하게|약해|약했|약하|경미|약간|조금|살짝|좀|가끔|살살|은근)/.test(s) || hasLoneIntensity(s, '약')) return '약함';
     return '';
   }
 
@@ -468,7 +489,7 @@
      그 밖의 생활 말(물 · 차 · 산책 다녀옴)이면 메모 줄로 저장한다. */
   const FREE_DATE_W = /(오늘|금일|어젯밤|어젠밤|어제\s*밤|어제|간밤|지난\s*밤|지난밤|그저께|그끄저께|그끄제|그제|내일|모레|명일)/g;
   const FREE_TIME_W = /(자기\s*전|야식|오전|오후|아침|점심|저녁|새벽|밤|낮)/g;
-  const FREE_INTENSITY_W = /(하루\s*종일|심하게|심하고|심함|심해|너무나|너무|유독|계속|종일|약하게|약간|조금|살짝|가끔|많이|정말|진짜|완전|엄청|아주|되게|별로|그냥|갑자기|심한|약한)/g;
+  const FREE_INTENSITY_W = /(하루\s*종일|심하게|심하고|심함|심한|심해|심하|심했|너무나|너무|유독|계속|종일|약하게|약함|약한|약해|약했|약하|경미|약간|조금|살짝|살살|은근|가끔|많이|정말|진짜|완전|엄청|아주|되게|별로|그냥|갑자기|보통|중간|중정도|적당|꽤)/g;
   const FREE_PART_W = /(넘어서|지나서|부터|까지|정도|즈음|같아|같음|느낌|기분|요즘|인데|는데|그런데|했어|했음|했다|했는데|났어|났음|나서|나고|해서|지만)/g;
   const FREE_JO_W = /^(이|가|은|는|을|를|에|에서|에게|으로|로|와|과|도|만|랑|이랑|하고|그리고|또|및|좀|만큼|보다|처럼|이나|나|요|서|쯤|그|저|뭐|뭐지|그러니까|그니까|저기|이거|그거|막|약간|어|으|음|아)$/;
   /* 몸이 아프거나 불편하다는 말 → 증상·컨디션으로 */
@@ -493,12 +514,17 @@
       .map(s => s.replace(/^[,.·、\-~()\[\]'"!?]+/, '').replace(/[,.·、\-~()\[\]'"!?]+$/, ''))
       .filter(w => w && !FREE_JO_W.test(w));
     if (toks.length && toks.every(w => FREE_UNIT_ONLY.test(w))) return null;   /* '1시간 30분' · '두 잔'만 남으면 무시 */
-    const phrase = toks.join(' ').replace(/\s+/g, ' ').trim();
+    let phrase = toks.join(' ').replace(/\s+/g, ' ').trim();
     if (!phrase) return null;
     if (!/[가-힣A-Za-z]/.test(phrase)) return null;          /* 숫자·단위만 남으면 무시 */
     if (FREE_UNIT_ONLY.test(phrase)) return null;
     if (phrase.replace(/[^가-힣A-Za-z0-9]/g, '').length < 2) return null;   /* 1자 조사만 남은 조각 */
-    const sym = FREE_SYM_W.test(phrase);
+    let sym = FREE_SYM_W.test(phrase);
+    /* v37 — 증상 구절 끝에 남은 단독 강도 말('약'·'중'·'심')은 이름에서 뺀다: "피부 가려움 약" → "피부 가려움" */
+    if (sym) {
+      const p2 = phrase.replace(/(^|\s)(?:약|중|심)(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+      if (p2) { phrase = p2; sym = FREE_SYM_W.test(phrase); }
+    }
     /* '아기랑 산책'처럼 앞말만 떨어져 나온 2자 낱말은 기록이 아니다 */
     if (!sym && phrase.replace(/[^가-힣A-Za-z0-9]/g, '').length < 3) return null;
     return { phrase: phrase.length > 40 ? phrase.slice(0, 40) : phrase, sym: sym };
@@ -708,7 +734,18 @@
       const t = seg.trim();
       if (!t || !/[0-9A-Za-z가-힣]/.test(t)) return;
       const hits = dictHits(t);
-      if (!hits.length) { freeSegs.push({ t: t, prev: res.items[res.items.length - 1] || null }); return; }
+      if (!hits.length) {
+        const prevIt = res.items[res.items.length - 1] || null;
+        /* v37 — "재채기, 약함"처럼 쉼표 뒤에 강도만 따로 온 조각은 바로 앞 증상·운동의 강도로 붙인다 */
+        const pi = intensityOf(t);
+        if (pi && !freeformPhrase(t) && prevIt && (prevIt.cat === 'symptom' || prevIt.cat === 'exercise') && !prevIt.intensity) {
+          prevIt.intensity = pi;
+          res.matched = true;
+          return;
+        }
+        freeSegs.push({ t: t, prev: prevIt });
+        return;
+      }
       /* '소청룡탕 복용' → 약 이름이 있으면 두루뭉실한 '약'은 따로 만들지 않는다(병원도 같다) */
       [['med', '약'], ['hospital', '병원']].forEach(pair => {
         if (!hits.some(h => h.d.cat === pair[0] && h.d.name !== pair[1])) return;
