@@ -5,6 +5,7 @@
   'use strict';
   const $ = HL.$, esc = HL.esc;
   HL.state.detail = null;
+  HL.state.detailBack = null;   /* v39 — 하루 카드 라벨에서 들어왔으면 'calendar' (뒤로 가기 → 기록 탭) */
   HL.state.hq = '';
 
   /* ---------------- 모음 ---------------- */
@@ -556,15 +557,20 @@
 
   /* ---------------- 항목 상세 ---------------- */
   function backRow() {
+    /* v39 — 하루 카드 카테고리 이름을 눌러 들어온 상세는 뒤로 가기를 누르면 기록(달력) 탭으로 돌아간다 */
+    const toCal = HL.state.detailBack === 'calendar';
     return '<div class="back-row"><button class="back-btn" type="button" data-detail-back>' +
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>' +
-      '항목별 몰아보기</button></div>';
+      (toCal ? '기록으로' : '항목별 몰아보기') + '</button></div>';
   }
 
   function bpDetail() {
     const list = entries().filter(e => e.cat === 'bp' && e.sys)
       .sort((a, b) => (a.date + a.time) < (b.date + b.time) ? -1 : 1);
-    if (!list.length) return backRow() + '<section class="card dtop"><h2>혈압 <span class="unit">기록 없음</span></h2></section>';
+    if (!list.length) return backRow() + '<section class="card dtop" style="--c:' + HL.CAT.bp.color + ';--t:' + HL.CAT.bp.tint + ';--d:' + HL.CAT.bp.deep + '">' +
+      '<span class="dtop-eyebrow"><i></i>혈압 몰아보기</span>' +
+      '<h2>혈압 <span class="unit">기록 없음</span></h2>' +
+      '<div class="dsub">아직 혈압 기록이 없어요. 하루 카드의 혈압 칸에서 남겨 보세요.</div></section>';
     const sys = list.map(e => e.sys), dia = list.map(e => e.dia);
     const avgS = Math.round(sys.reduce((a, b) => a + b, 0) / sys.length);
     const avgD = Math.round(dia.reduce((a, b) => a + b, 0) / dia.length);
@@ -960,6 +966,196 @@
       '<section class="card dlist"><div class="dsec-title">전체 기록 ' + list.length + '회 · 최근 순</div>' + rows + '</section>';
   }
 
+  /* ---------------- v39 — 카테고리 전체 몰아보기 ----------------
+     하루 카드 줄 앞쪽 카테고리 이름(라벨)을 누르면 들어오는 화면.
+     수면·체중·혈압은 위의 전용 몰아보기(sleepDetail·weightDetail·bpDetail)를 쓰고,
+     증상·컨디션·운동·식사·카페인·약·메모·생리는 여기서 카테고리 전체 기록을 최근 순으로 모아 보여 준다. */
+  const CAT_EMPTY = {
+    symptom: '아직 증상 기록이 없어요. 하루 카드의 증상 칸에서 남겨 보세요.',
+    condition: '아직 컨디션 기록이 없어요. 하루 카드의 컨디션 5단계를 눌러 남겨 보세요.',
+    exercise: '아직 운동 기록이 없어요. 하루 카드의 운동 칸에서 남겨 보세요.',
+    food: '아직 식사 기록이 없어요. 하루 카드의 식사 칸에서 남겨 보세요.',
+    caffeine: '아직 카페인 기록이 없어요. 하루 카드의 카페인 칸에서 남겨 보세요.',
+    memo: '아직 메모 기록이 없어요. 하루 카드의 메모 칸에서 남겨 보세요.'
+  };
+
+  function catRowHtml(e, main, bits, val) {
+    return '<div class="dlrow">' +
+      '<div class="dl-when"><b>' + HL.md(e.date) + '</b> ' + esc(e.time || '') + '</div>' +
+      '<div class="dl-what"><div class="nm">' + esc(main) + '</div>' +
+      (bits ? '<div class="mt">' + esc(bits) + '</div>' : '') + '</div>' +
+      '<div class="dl-val">' + esc(val || '·') + '</div></div>';
+  }
+  function topCounts(list, keyOf, limit) {
+    const map = new Map();
+    list.forEach(e => { const k = keyOf(e); if (!k) return; map.set(k, (map.get(k) || 0) + 1); });
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, limit || 6);
+  }
+
+  function catAllDetail(cat) {
+    if (cat === 'period') return periodAllDetail();
+    if (cat === 'med') return medAllDetail();
+    const C = HL.CAT[cat] || HL.CAT.symptom;
+    const head = backRow() +
+      '<section class="card dtop" style="--c:' + C.color + ';--t:' + C.tint + ';--d:' + C.deep + '">' +
+      '<span class="dtop-eyebrow"><i></i>' + esc(C.label) + ' 몰아보기</span>';
+    const all = entries().filter(e => e && e.cat === cat && !(cat === 'symptom' && e.name === '수면'))
+      .sort((a, b) => ((a.date + (a.time || '')) < (b.date + (b.time || '')) ? -1 : 1));
+    if (!all.length) {
+      return head + '<h2>' + esc(C.label) + '</h2><div class="dsub">' + (CAT_EMPTY[cat] || '아직 기록이 없어요.') + '</div></section>';
+    }
+    const days = Array.from(new Set(all.map(e => e.date))).sort();
+    const mSeries = monthSeries(days);
+    const sSeries = seasonSeries(days);
+    const last = all[all.length - 1];
+    const n30 = all.filter(e => e.date >= HL.addDays(HL.today(), -29)).length;
+
+    let rows = '', extra = '';
+    if (cat === 'symptom') {
+      const top = topCounts(all, e => e.name, 6);
+      extra = '<div class="wdelta">' + top.map(p => '<span class="wd"><b>' + esc(p[0]) + '</b>' + p[1] + '회</span>').join('') + '</div>';
+      rows = all.slice().reverse().map(e => catRowHtml(e, e.name, [e.detail, e.memo].filter(Boolean).join(' · '), e.intensity || '증상')).join('');
+    } else if (cat === 'condition') {
+      const cnt = {};
+      all.forEach(e => { const lv = HL.condOf(e) || '보통'; cnt[lv] = (cnt[lv] || 0) + 1; });
+      extra = '<div class="wdelta">' + HL.COND_LEVELS.filter(L => cnt[L.label]).map(L => '<span class="wd"><b>' + L.label + '</b>' + cnt[L.label] + '일</span>').join('') + '</div>';
+      rows = all.slice().reverse().map(e => catRowHtml(e, HL.condOf(e) || e.name || '컨디션', '', '컨디션')).join('');
+    } else if (cat === 'exercise') {
+      let mins = 0;
+      all.forEach(e => {
+        const d = String(e.detail || '');
+        const h = d.match(/(\d{1,2})\s*시간/), m = d.match(/(\d{1,3})\s*분/);
+        if (h) mins += (+h[1]) * 60;
+        if (m) mins += +m[1];
+      });
+      const top = topCounts(all, e => e.name, 5);
+      extra = '<div class="wdelta">' + (mins > 0 ? '<span class="wd"><b>총 운동 시간</b>' + esc(HL.fmtHours(mins / 60)) + '</span>' : '') +
+        top.map(p => '<span class="wd"><b>' + esc(p[0]) + '</b>' + p[1] + '회</span>').join('') + '</div>';
+      rows = all.slice().reverse().map(e => catRowHtml(e, e.name, [e.detail, e.intensity].filter(Boolean).join(' · '), C.short)).join('');
+    } else if (cat === 'food') {
+      const kinds = topCounts(all, e => HL.foodTagsOf(e).join(' · '), 4);
+      const top = topCounts(all, e => e.name, 5);
+      extra = '<div class="wdelta">' + kinds.map(p => '<span class="wd"><b>' + esc(p[0]) + '</b>' + p[1] + '회</span>').join('') +
+        top.map(p => '<span class="wd"><b>' + esc(p[0]) + '</b>' + p[1] + '회</span>').join('') + '</div>';
+      rows = all.slice().reverse().map(e => catRowHtml(e, HL.foodLabel(e), e.memo || '', C.short)).join('');
+    } else if (cat === 'caffeine') {
+      const top = topCounts(all, e => e.name, 5);
+      extra = '<div class="wdelta">' + top.map(p => '<span class="wd"><b>' + esc(p[0]) + '</b>' + p[1] + '회</span>').join('') + '</div>';
+      rows = all.slice().reverse().map(e => catRowHtml(e, e.name, e.detail, C.short)).join('');
+    } else {
+      rows = all.slice().reverse().map(e => catRowHtml(e, e.name || e.detail || '메모', (e.name ? e.detail : ''), C.short)).join('');
+    }
+
+    return head +
+      '<h2>' + esc(C.label) + ' <span class="unit">' + days.length + '일 · ' + all.length + '회</span></h2>' +
+      '<div class="dsub">최근 ' + HL.md(last.date) + ' · 최근 30일 ' + n30 + '회</div>' +
+      '<div class="stats">' +
+      '<div class="stat"><b>' + days.length + '<small>일</small></b><span>기록한 날</span></div>' +
+      '<div class="stat"><b>' + all.length + '<small>회</small></b><span>전체 기록</span></div>' +
+      '<div class="stat"><b>' + n30 + '<small>회</small></b><span>최근 30일</span></div>' +
+      '</div>' + extra +
+      '<div class="chart-wrap"><div class="chart-head"><span>월별 기록</span><span class="k"><i>기록</i></span></div>' +
+      monthBars(mSeries, C.color) + '</div>' +
+      '<div class="chart-wrap" style="margin-top:4px"><div class="chart-head"><span>계절별 분포</span></div>' +
+      seasonBars(sSeries, days.length, C.color) + '</div>' +
+      '</section>' +
+      '<section class="card dlist"><div class="dsec-title">전체 기록 ' + all.length + '회 · 최근 순</div>' + rows + '</section>';
+  }
+
+  function medAllDetail() {
+    const C = HL.CAT.med;
+    const head = backRow() +
+      '<section class="card dtop" style="--c:' + C.color + ';--t:' + C.tint + ';--d:' + C.deep + '">' +
+      '<span class="dtop-eyebrow"><i></i>' + esc(C.label) + ' 몰아보기</span>';
+    const meds = entries().filter(e => e && e.cat === 'med')
+      .sort((a, b) => ((a.date + (a.time || '')) < (b.date + (b.time || '')) ? -1 : 1));
+    const supDays = Object.keys(HL.state.suppLog || {})
+      .filter(d => HL.suppItemsFor(d).length > 0 && HL.suppDone(d).length > 0).sort();
+    if (!meds.length && !supDays.length) {
+      return head + '<h2>' + esc(C.label) + '</h2><div class="dsub">아직 약·영양제 기록이 없어요. 하루 카드에서 영양제를 체크하거나 약을 남겨 보세요.</div></section>';
+    }
+    const sup30 = supDays.filter(d => d >= HL.addDays(HL.today(), -29));
+    const items = HL.suppItemsFor(HL.today());
+    const lastSup = supDays[supDays.length - 1] || '';
+    const lastMed = meds.length ? meds[meds.length - 1].date : '';
+    const sub = [lastSup ? '영양제 최근 체크 ' + HL.md(lastSup) : '', lastMed ? '약 최근 기록 ' + HL.md(lastMed) : ''].filter(Boolean).join(' · ');
+    const itemBits = items.map(n => {
+      const n30 = sup30.filter(d => HL.suppDone(d).indexOf(n) !== -1).length;
+      return '<span class="wd"><b>' + esc(n) + '</b>' + n30 + '일</span>';
+    }).join('');
+    let html = head +
+      '<h2>' + esc(C.label) + ' <span class="unit">약 ' + meds.length + '건 · 영양제 ' + supDays.length + '일</span></h2>' +
+      '<div class="dsub">' + esc(sub) + '</div>' +
+      '<div class="stats">' +
+      '<div class="stat"><b>' + meds.length + '<small>회</small></b><span>약 기록</span></div>' +
+      '<div class="stat"><b>' + supDays.length + '<small>일</small></b><span>영양제 체크</span></div>' +
+      '<div class="stat"><b>' + sup30.length + '<small>일</small></b><span>최근 30일 영양제</span></div>' +
+      '</div>' +
+      (itemBits ? '<div class="wdelta"><span class="wd"><b>최근 30일 항목별</b></span>' + itemBits + '</div>' : '') +
+      '</section>';
+    if (meds.length) {
+      const rows = meds.slice().reverse().map(e => catRowHtml(e, e.name, [e.detail, e.intensity, e.memo].filter(Boolean).join(' · '), C.short)).join('');
+      html += '<section class="card dlist"><div class="dsec-title">약 기록 ' + meds.length + '건 · 최근 순</div>' + rows + '</section>';
+    }
+    if (supDays.length) {
+      const rows = supDays.slice().reverse().map(d => {
+        const done = HL.suppDone(d), total = HL.suppItemsFor(d).length;
+        return '<div class="dlrow">' +
+          '<div class="dl-when"><b>' + HL.md(d) + '</b> ' + HL.dowShort(d) + '</div>' +
+          '<div class="dl-what"><div class="nm">' + esc(done.join(' · ')) + '</div><div class="mt">영양제 체크</div></div>' +
+          '<div class="dl-val">' + done.length + '<small>/' + total + '</small></div></div>';
+      }).join('');
+      html += '<section class="card dlist"><div class="dsec-title">영양제 체크 ' + supDays.length + '일 · 최근 순</div>' + rows + '</section>';
+    }
+    return html;
+  }
+
+  function periodAllDetail() {
+    const C = HL.CAT.period;
+    const head = backRow() +
+      '<section class="card dtop" style="--c:' + C.color + ';--t:' + C.tint + ';--d:' + C.deep + '">' +
+      '<span class="dtop-eyebrow"><i></i>생리 몰아보기</span>';
+    const ps = HL.periods();
+    if (!ps.length) {
+      return head + '<h2>생리</h2><div class="dsub">아직 생리 기록이 없어요. 달력에서 날짜를 눌러 생리 시작·끝을 남겨 보세요.</div></section>';
+    }
+    const gaps = [];
+    for (let i = 1; i < ps.length; i++) gaps.push(HL.diffDays(ps[i - 1].start, ps[i].start));
+    const avgGap = gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) : null;
+    const lens = ps.filter(p => p.end).map(p => HL.diffDays(p.start, p.end) + 1);
+    const avgLen = lens.length ? Math.round((lens.reduce((a, b) => a + b, 0) / lens.length) * 10) / 10 : null;
+    const last = ps[ps.length - 1];
+    const cur = HL.currentPeriod();
+    const next = HL.nextPeriod();
+    const subBits = ['최근 시작 ' + HL.md(last.start)];
+    if (cur) subBits.push('생리 ' + (HL.diffDays(cur.start, HL.today()) + 1) + '일째');
+    if (next) subBits.push('다음 예정 ' + HL.md(next.date) + ' (' + next.days + '일 후)');
+    const rows = ps.slice().reverse().map(p => {
+      const idx = ps.indexOf(p);
+      const gap = idx > 0 ? HL.diffDays(ps[idx - 1].start, p.start) : null;
+      const ongoing = !p.end && cur && cur.start === p.start;
+      const len = p.end ? HL.diffDays(p.start, p.end) + 1 : null;
+      const nm = p.end ? HL.md(p.start) + ' ~ ' + HL.md(p.end) : HL.md(p.start) + ' ~ ' + (ongoing ? '진행 중' : '기록 중');
+      const mt = [len != null ? len + '일간' : (ongoing ? '생리 ' + (HL.diffDays(p.start, HL.today()) + 1) + '일째' : ''),
+        gap != null ? '주기 ' + gap + '일' : ''].filter(Boolean).join(' · ');
+      return '<div class="dlrow">' +
+        '<div class="dl-when"><b>' + HL.md(p.start) + '</b> ' + HL.dowShort(p.start) + '</div>' +
+        '<div class="dl-what"><div class="nm">' + esc(nm) + '</div><div class="mt">' + esc(mt || '생리 기록') + '</div></div>' +
+        '<div class="dl-val">' + (gap != null ? gap + '<small>일</small>' : C.short) + '</div></div>';
+    }).join('');
+    return head +
+      '<h2>생리 <span class="unit">' + ps.length + '회 기록</span></h2>' +
+      '<div class="dsub">' + esc(subBits.join(' · ')) + '</div>' +
+      '<div class="stats">' +
+      '<div class="stat"><b>' + (avgGap != null ? avgGap + '<small>일</small>' : '-') + '</b><span>평균 주기</span></div>' +
+      '<div class="stat"><b>' + (avgLen != null ? avgLen + '<small>일</small>' : '-') + '</b><span>평균 기간</span></div>' +
+      '<div class="stat"><b>' + (next ? next.days + '<small>일</small>' : '-') + '</b><span>' + (next ? '다음 예정 ' + HL.md(next.date) : '다음 예정') + '</span></div>' +
+      '</div>' +
+      '<div class="wdelta"><span class="wd"><b>주기 설정</b> ' + (HL.state.cycle.len || 28) + '일</span><span class="wd"><b>생리 기간 설정</b> ' + (HL.state.cycle.periodLen || 5) + '일</span></div>' +
+      '</section>' +
+      '<section class="card dlist"><div class="dsec-title">전체 기록 ' + ps.length + '회 · 최근 순</div>' + rows + '</section>';
+  }
+
   /* ---------------- 병원 ---------------- */
   function hospitalHtml() {
     const hs = entries().filter(e => e.cat === 'hospital').sort((a, b) => (a.date + a.time) < (b.date + b.time) ? 1 : -1);
@@ -1175,6 +1371,7 @@
     if (HL.PAT_TABS.indexOf(tab) === -1) tab = 'browse';
     HL.state.patTab = tab;
     HL.state.detail = null;
+    HL.state.detailBack = null;
     HL.save();
     HL.renderPatterns();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1199,7 +1396,8 @@
       det.hidden = false;
       const d = HL.state.detail;
       det.innerHTML = d.type === 'bp' ? bpDetail() : d.type === 'symptom' ? symptomDetail(d.key)
-        : d.type === 'weight' ? weightDetail() : d.type === 'sleep' ? sleepDetail() : catDetail(d.cat, d.key);
+        : d.type === 'weight' ? weightDetail() : d.type === 'sleep' ? sleepDetail()
+        : d.type === 'catall' ? catAllDetail(d.cat) : catDetail(d.cat, d.key);
       if (HL.hydrateThumbs) HL.hydrateThumbs(det);
       return;
     }
@@ -1248,13 +1446,41 @@
 
   HL.openItem = function (type, cat, key) {
     HL.state.patTab = 'browse';
+    HL.state.detailBack = null;
     HL.state.detail = { type, cat, key };
     HL.renderPatterns();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   HL.closeItem = function () {
+    /* v39 — 하루 카드 카테고리 이름에서 들어왔으면 뒤로 가기는 기록(달력) 탭으로 돌아간다 */
+    const back = HL.state.detailBack;
     HL.state.detail = null;
+    HL.state.detailBack = null;
+    if (back === 'calendar' && HL.setView) { HL.setView('calendar'); return; }
     HL.renderPatterns();
+  };
+  /* v39 — 하루 카드 줄 앞쪽 카테고리 이름(라벨) 탭 → 그 카테고리의 그동안의 기록 몰아보기.
+     수면·체중·혈압은 전용 몰아보기, 나머지(증상·컨디션·운동·식사·카페인·약·메모·생리)는 카테고리 전체 몰아보기,
+     병원은 진료·처방·다음 진료일·방문 이유가 모두 보이는 병원·검진 탭의 진료 이력으로 간다. */
+  HL.openCat = function (cat) {
+    if (!HL.CAT || !HL.CAT[cat]) return false;
+    if (cat === 'hospital') {
+      HL.state.ckTab = 'hosp';
+      HL.state.detail = null;
+      HL.state.detailBack = null;
+      HL.save();
+      if (HL.setView) HL.setView('checkup'); else if (HL.renderCheckupView) HL.renderCheckupView();
+      HL.toast('🏥 병원 이력으로 이동했어요');
+      return true;
+    }
+    HL.state.patTab = 'browse';
+    HL.state.detailBack = 'calendar';
+    HL.state.detail = (cat === 'sleep' || cat === 'weight' || cat === 'bp')
+      ? { type: cat, cat: cat, key: cat }
+      : { type: 'catall', cat: cat };
+    if (HL.setView) HL.setView('patterns'); else HL.renderPatterns();
+    HL.toast('📊 ' + HL.CAT[cat].label + ' 모아보기로 이동했어요');
+    return true;
   };
   HL.hospListOnly = hospListOnly;
   HL.hospSameDay = id => { const e = hospById(id); return e ? hospSame(e) : []; };

@@ -151,6 +151,13 @@
 
     /* v21 — 하루 카드 한 줄(영양제 버튼·스펙 · 생리 칩 · 기록 칩) 한 곳에서 받는다 */
     $('#dayRows').addEventListener('click', ev => {
+      /* v39 — 줄 앞쪽 카테고리 이름(라벨)을 누르면 그 카테고리의 기록 몰아보기로 이동.
+         오른쪽 값·+ 버튼과는 형제 요소라 영역이 겹치지 않는다(먼저 잡고 끊는다). */
+      const jump = ev.target.closest('[data-jump]');
+      if (jump) { ev.stopPropagation(); if (HL.openCat) HL.openCat(jump.getAttribute('data-jump')); return; }
+      /* v39 — 기록 없는 줄의 `기록 없음`을 누르면 오른쪽 + 와 같이 그 줄 입력 패널을 연다 */
+      const iadd2 = ev.target.closest('[data-iadd]');
+      if (iadd2) { ev.stopPropagation(); HL.inlineToggle(iadd2.getAttribute('data-iadd')); return; }
       /* v35 — 인라인 패널 열기/닫기 · 정도·식사 태그 선택 · 방문 이유·설침 토글 · 빠른 칩 · 저장 */
       const inlineBtn = ev.target.closest('[data-inline]');
       if (inlineBtn) { ev.stopPropagation(); HL.inlineToggle(inlineBtn.getAttribute('data-inline')); return; }
@@ -376,6 +383,7 @@
     entries: () => HL.state.entries,
     parse: t => HL.parseLine(t),
     openItem: HL.openItem,
+    openCat: c => HL.openCat(c),
     closeItem: HL.closeItem,
     setDayCondition: (k, lv) => HL.setDayCondition(k, lv),
     condDayEntry: k => HL.condDayEntry(k),

@@ -384,10 +384,19 @@
     return { kind: pi.kind, day: pi.day, period: pi.period || null };
   };
 
+  /* v39 — 하루 카드 줄 앞쪽 카테고리 이름(라벨)을 누르면 그 카테고리의 그동안의 기록 몰아보기로
+     바로 이동한다. 라벨은 <button data-jump="카테고리">라 오른쪽 값·+ 버튼과 영역이 겹치지 않는다.
+     꺾쇠(›)는 SVG라 textContent에는 라벨 이름만 남는다. */
+  const JUMP_CHEV = '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg>';
+  function olabHtml(cat, label) {
+    return '<button class="olab" type="button" data-jump="' + esc(cat) + '" aria-label="' + esc(label) + ' 모아보기 보기">' +
+      '<i class="dt"></i><span>' + esc(label) + '</span>' + JUMP_CHEV + '</button>';
+  }
+
   function rowHtml(cat, label, inner, cls) {
     const C = HL.CAT[cat] || HL.CAT.symptom;
     return '<div class="orow' + (cls ? ' ' + cls : '') + '" style="--c:' + C.color + ';--t:' + C.tint + ';--d:' + C.deep + '">' +
-      '<span class="olab"><i class="dt"></i>' + esc(label) + '</span>' +
+      olabHtml(cat, label) +
       '<div class="obtns">' + inner + '</div></div>';
   }
 
@@ -515,7 +524,7 @@
       '<button class="cx" type="button" data-del="' + e.id + '" aria-label="컨디션 기록 삭제">' + X_SVG + '</button>' : '';
     return '<div class="ir" data-ir="condition" style="--c:' + C.color + ';--t:' + C.tint + ';--d:' + C.deep + '">' +
       '<div class="orow cond-row" style="--c:' + C.color + ';--t:' + C.tint + ';--d:' + C.deep + '">' +
-      '<span class="olab"><i class="dt"></i>' + esc(C.short) + '</span>' +
+      olabHtml('condition', C.short) +
       '<div class="obtns">' + seg + tail + '</div></div></div>';
   }
 
@@ -534,7 +543,12 @@
     return [];
   }
 
-  function emptyHtml() { return '<span class="iempty">기록 없음</span>'; }
+  /* v39 — `기록 없음`을 눌러도 오른쪽 + 와 똑같이 그 날 입력 패널이 열린다(모아보기로는 가지 않는다) */
+  function emptyHtml(cat) {
+    if (!cat) return '<span class="iempty">기록 없음</span>';
+    const lbl = (HL.CAT[cat] || {}).short || '';
+    return '<button class="iempty" type="button" data-iadd="' + esc(cat) + '" aria-label="' + esc(lbl) + ' 기록 추가">기록 없음</button>';
+  }
 
   function dayItemHtml(cat, inner, withAdd, label) {
     const C = HL.CAT[cat] || HL.CAT.symptom;
@@ -545,7 +559,7 @@
       : '';
     return '<div class="ir" data-ir="' + cat + '" style="--c:' + C.color + ';--t:' + C.tint + ';--d:' + C.deep + '">' +
       '<div class="orow' + (withAdd ? ' hasadd' : '') + '">' +
-      '<span class="olab"><i class="dt"></i>' + esc(lbl) + '</span>' +
+      olabHtml(cat, lbl) +
       '<div class="obtns">' + inner + '</div>' + btn + '</div>' +
       (open && withAdd ? inlinePanelHtml(cat) : '') + '</div>';
   }
@@ -692,7 +706,7 @@
     const byCat = cat => byTime(shown.filter(e => e.cat === cat));
     const chipsOf = (cat, exclude) => {
       const its = byCat(cat).filter(e => !exclude || !exclude(e));
-      return its.length ? its.map(ochipHtml).join('') : emptyHtml();
+      return its.length ? its.map(ochipHtml).join('') : emptyHtml(cat);
     };
 
     const rows = [];
@@ -705,7 +719,7 @@
     const sleeps = byCat('sleep');
     const ssum = HL.sleepDaySummary(k);
     const sumHtml = (ssum.night > 0 && ssum.nap > 0) ? '<span class="isum">' + esc(ssum.text) + '</span>' : '';
-    rows.push(dayItemHtml('sleep', sleeps.length ? sleeps.map(e => sleepChips(e, k)).join('') + sumHtml : emptyHtml(), true));
+    rows.push(dayItemHtml('sleep', sleeps.length ? sleeps.map(e => sleepChips(e, k)).join('') + sumHtml : emptyHtml('sleep'), true));
     /* 3 병원 */
     rows.push(dayItemHtml('hospital', chipsOf('hospital'), true));
     /* 4 컨디션 — 5단계 바 그대로 (패널 없음) */

@@ -1853,3 +1853,35 @@ html, body { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 .day-rows .ipanel.sleep2 .prow { gap: 3px; }
 @media (max-width: 375px) { .day-rows .ipanel.sleep2 .prow .pin.time { flex: 0 0 54px; width: 54px; } }
 @media (max-width: 348px) { .day-rows .ipanel.sleep2 .prow .pin.time { flex: 0 0 48px; width: 48px; } }
+
+/* =========================================================
+   바디체크 v39 — 하루 카드 카테고리 이름 탭 → 그동안의 기록 몰아보기
+   라벨(.olab)은 버튼: 겉모양은 그대로, 작은 꺾쇠(›)만 붙이고 터치 영역만 44px급으로 넓힘
+   (margin -9px로 줄 높이는 v38과 똑같이 유지 — 오른쪽 값·+ 버튼과 영역이 겹치지 않는다)
+   ========================================================= */
+.day-rows button.olab {
+  width: 100%; height: 44px; margin: -9px 0; padding: 0;
+  border: 0; background: transparent; font-family: inherit;
+  justify-content: flex-start; gap: 3px;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  position: relative;
+}
+.day-rows button.olab .chev {
+  width: 7px; height: 7px; flex: 0 0 auto; margin-left: -1px;
+  color: #B5B1BC; transition: color .15s, transform .15s;
+}
+.day-rows button.olab:active { opacity: .55; }
+.day-rows button.olab:active .chev { color: var(--d); transform: translateX(1px); }
+.day-rows button.olab:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; border-radius: 7px; }
+@media (max-width: 348px) {
+  .day-rows button.olab { gap: 2.5px; }
+  .day-rows button.olab .chev { width: 6px; height: 6px; }
+}
+/* 기록 없는 줄의 `기록 없음` — 버튼이지만 겉모양은 그대로, 누르면 그 줄 입력 패널이 열린다 */
+.day-rows button.iempty {
+  display: inline-flex; align-items: center; min-height: 26px;
+  padding: 0; border: 0; background: transparent; font-family: inherit;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  text-align: left;
+}
+.day-rows button.iempty:active { opacity: .55; }
