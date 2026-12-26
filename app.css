@@ -413,6 +413,30 @@ a { color: inherit; }
 /* v36 — 매일 기록 중이라 비교군이 부족한 항목을 조용히 알려 주는 줄 */
 .pat-excl { font-size: 10px; font-weight: 700; color: var(--ink-3); background: var(--paper-2); border-radius: 8px; padding: 7px 9px; margin: 4px 0 8px; line-height: 1.5; letter-spacing: -.01em; word-break: keep-all; }
 .pat-excl b { font-weight: 800; color: var(--ink-2); margin-right: 4px; }
+/* v41 — 3안 패턴: 없어짐·줄어듦(민트) · 약해짐(소프트 틸) + 왼쪽 배지 통일·오른쪽 칩 */
+.pattern.p-mint { background: #F0FAF6; border-color: #B8E6D7; padding: 10px 12px 11px; }
+.pattern.p-teal { background: #F2FAFB; border-color: #C3E1E6; padding: 10px 12px 11px; }
+.pattern.p-mint .pt b { color: #143D33; }
+.pattern.p-teal .pt b { color: #174149; }
+.pattern.p-mint .pt em { color: #147A65; }
+.pattern.p-teal .pt em { color: #1A6B78; }
+.pattern.p-mint p { color: #3E7A6A; }
+.pattern.p-teal p { color: #4A7780; }
+.pattern .pt { flex-wrap: wrap; row-gap: 4px; column-gap: 7px; }
+.pattern .pt .pbadge { flex: 0 0 auto; }
+.pattern .pt b { flex: 1 1 auto; min-width: 0; }
+.pattern .pt em { flex: 0 0 auto; margin-left: auto; padding: 4px 8px; border-radius: 8px; line-height: 1.25; }
+.pattern p { margin-top: 5px; line-height: 1.7; }
+.pattern .pbadge {
+  font-size: 9px; line-height: 1.2; font-weight: 800; color: #147A65; background: #D8F0E7;
+  border: 0; border-radius: 8px; padding: 4px 7px; min-width: 0; white-space: nowrap; letter-spacing: -.03em;
+}
+.pattern .pbadge.b-mint { color: #147A65; background: #D8F0E7; }
+.pattern .pbadge.b-teal { color: #1A6B78; background: #DCEFF2; }
+.pattern .pbadge.b-orange { color: #A9531F; background: #FBE6D6; }
+.pattern .pbadge.b-blue { color: #2A63A6; background: #DFEAFB; }
+.pattern .pbadge.b-pink { color: #A94A68; background: #FCE3EB; }
+.pat-note { font-size: 9.5px; font-weight: 600; color: var(--ink-3); margin: 6px 0 0; line-height: 1.65; letter-spacing: -.01em; word-break: keep-all; }
 
 .hosp-card { padding: 15px 14px 12px; }
 .hosp-search { display: flex; align-items: center; gap: 7px; background: var(--paper); border: 1px solid var(--line); border-radius: 11px; padding: 8px 10px; margin: 9px 0 11px; }

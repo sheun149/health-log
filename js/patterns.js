@@ -68,9 +68,16 @@
     return s;
   }
 
+  /* v41 — 기록 있는 날: 항목 기록(entries)에 더해 영양제 체크(suppLog, 체크한 항목이 있는 날)만 있는 날도 포함한다.
+     앱을 안 열어 아무것도 남기지 않은 빈 날은 빠지므로, 빈 날을 건너뛴 연속성을 제대로 보게 된다. */
   function recordDays() {
     const set = new Set();
     entries().forEach(e => { if (e && e.date) set.add(e.date); });
+    const sl = HL.state.suppLog || {};
+    Object.keys(sl).forEach(d => {
+      const v = sl[d];
+      if (d && Array.isArray(v) && v.length > 0) set.add(d);
+    });
     return Array.from(set).sort();
   }
 
@@ -92,12 +99,9 @@
       p1: o ? both / o : 0, p0: x ? (symAll - both) / x : 0 };
   }
 
-  function triggerPatterns(universe, excluded) {
-    const out = [];
-    const total = universe.length;
-    if (total < 6) return out;   /* 비교군을 나누기엔 기록이 아직 적다 */
-
-    /* 원인 후보 토큰 → 기록된 날짜 집합 (‘전날’ 비교를 위해 날짜 그대로 보관) */
+  /* v41 — 원인 후보 토큰 → 기록된 날짜 집합. triggerPatterns(늘어남)와 reducedPatterns(줄어듦)가 같은 기준을 쓴다.
+     med·exercise·food·caffeine만(TRIGGER_SKIP_CATS 제외) · cleanToken 통과 · 약 이름(소청룡탕 등)도 그대로 토큰. */
+  function buildTokenDays() {
     const tokenDays = new Map();
     entries().forEach(e => {
       if (!e || !e.date || TRIGGER_SKIP_CATS[e.cat]) return;
@@ -111,6 +115,16 @@
         tokenDays.get(t).add(e.date);
       });
     });
+    return tokenDays;
+  }
+
+  function triggerPatterns(universe, excluded) {
+    const out = [];
+    const total = universe.length;
+    if (total < 6) return out;   /* 비교군을 나누기엔 기록이 아직 적다 */
+
+    /* 원인 후보 토큰 → 기록된 날짜 집합 (‘전날’ 비교를 위해 날짜 그대로 보관) */
+    const tokenDays = buildTokenDays();
 
     /* 원인 기저율 75%↑ = 매일 하는 습관 → 상관 패턴 제외 */
     const excludedTokens = new Set();
@@ -167,9 +181,10 @@
       const g = best.g;
       const when = best.scope === 'prev' ? '전날' : '같은 날';
       out.push({
-        kind: 'trigger', cls: '',
+        kind: 'trigger', cls: '', badge: '늘어남', bcls: 'b-orange',
         title: when + ' ‘' + best.token + '’ → ' + (best.scope === 'prev' ? '다음 날 ' : '같은 날 ') + sym.name,
         pct: pct(g.both, g.o),
+        chip: pct(g.both, g.o) + '% vs ' + pct(g.symX, g.x) + '%',
         frac: frac(g.both, g.o) + ' vs ' + frac(g.symX, g.x),
         desc: (best.scope === 'prev'
           ? '전날 ‘' + best.token + '’ 기록이 있던 날의 다음 날은 ‘' + sym.name + '’ 기록이 '
@@ -205,8 +220,9 @@
       const p1 = inSym / insideDays.length, p0 = outSym / outsideDays.length;
       if (p1 - p0 < 0.20 - 1e-9) return;
       out.push({
-        kind: 'period', cls: 'p-pink', title: '‘' + n + '’ · 생리 전후에 몰려요',
+        kind: 'period', cls: 'p-pink', badge: '생리', bcls: 'b-pink', title: '‘' + n + '’ · 생리 전후에 몰려요',
         pct: pct(inSym, insideDays.length),
+        chip: pct(inSym, insideDays.length) + '% vs ' + pct(outSym, outsideDays.length) + '%',
         frac: frac(inSym, insideDays.length) + ' vs ' + frac(outSym, outsideDays.length),
         desc: '생리 전후(시작 5일 전~2일 뒤) 날은 ‘' + n + '’ 기록이 ' + pct(inSym, insideDays.length) + '%(' + frac(inSym, insideDays.length) + '), 그 밖의 날은 ' + pct(outSym, outsideDays.length) + '%(' + frac(outSym, outsideDays.length) + ') 기록됐어요.',
         strength: Math.round((p1 - p0) * 1000) / 1000
@@ -229,8 +245,9 @@
       const d = Math.round(avg(onP.map(b => b.sys)) - avg(offP.map(b => b.sys)));
       if (Math.abs(d) >= 4) {
         out.push({
-          kind: 'bp-period', cls: 'p-blue', title: '생리 중 혈압이 ' + (d > 0 ? '+' : '') + d + ' mmHg',
+          kind: 'bp-period', cls: 'p-blue', badge: '혈압', bcls: 'b-blue', title: '생리 중 혈압이 ' + (d > 0 ? '+' : '') + d + ' mmHg',
           pct: Math.abs(d), frac: onP.length + '회 / ' + offP.length + '회',
+          chip: onP.length + '회 vs ' + offP.length + '회',
           desc: '생리 기간 측정 ' + onP.length + '회 평균 ' + Math.round(avg(onP.map(b => b.sys))) + 'mmHg, 그 외 ' + offP.length + '회 평균 ' + Math.round(avg(offP.map(b => b.sys))) + 'mmHg 였어요.',
           strength: Math.abs(d) / 100
         });
@@ -241,8 +258,9 @@
       const d = Math.round(avg(onC.map(b => b.sys)) - avg(offC.map(b => b.sys)));
       if (Math.abs(d) >= 4) {
         out.push({
-          kind: 'bp-caff', cls: 'p-blue', title: '카페인 있는 날 혈압이 ' + (d > 0 ? '+' : '') + d + ' mmHg',
+          kind: 'bp-caff', cls: 'p-blue', badge: '혈압', bcls: 'b-blue', title: '카페인 있는 날 혈압이 ' + (d > 0 ? '+' : '') + d + ' mmHg',
           pct: Math.abs(d), frac: onC.length + '회 / ' + offC.length + '회',
+          chip: onC.length + '회 vs ' + offC.length + '회',
           desc: '카페인을 기록한 날 측정 ' + onC.length + '회 평균 ' + Math.round(avg(onC.map(b => b.sys))) + 'mmHg, 없는 날 ' + offC.length + '회 평균 ' + Math.round(avg(offC.map(b => b.sys))) + 'mmHg 였어요.',
           strength: Math.abs(d) / 100
         });
@@ -321,8 +339,9 @@
         if (diff < 0.25 - 1e-9) return;
         if (p0 > 0 && lift < 1.3) return;
         out.push({
-          kind: 'sleep', cls: 'p-blue', title: sig.label + ' → 다음 날 ' + o.label,
+          kind: 'sleep', cls: 'p-blue', badge: '수면', bcls: 'b-blue', title: sig.label + ' → 다음 날 ' + o.label,
           pct: pct(onO, O.length),
+          chip: pct(onO, O.length) + '% vs ' + pct(onX, X.length) + '%',
           frac: frac(onO, O.length) + ' vs ' + frac(onX, X.length),
           desc: sig.phrase + ' 다음 날은 ‘' + o.label + '’ 기록이 ' + pct(onO, O.length) + '%(' + frac(onO, O.length) + '), 그렇지 않은 밤 다음 날은 ' + pct(onX, X.length) + '%(' + frac(onX, X.length) + ') 기록됐어요.',
           strength: Math.round(diff * 1000) / 1000
@@ -349,8 +368,9 @@
           if (diff < 0.25 - 1e-9) return;
           if (p0 > 0 && lift < 1.3) return;
           out.push({
-            kind: 'sleep', cls: 'p-blue', title: label + ' → 그날 ' + o.label,
+            kind: 'sleep', cls: 'p-blue', badge: '수면', bcls: 'b-blue', title: label + ' → 그날 ' + o.label,
             pct: pct(onO, O.length),
+            chip: pct(onO, O.length) + '% vs ' + pct(onX, X.length) + '%',
             frac: frac(onO, O.length) + ' vs ' + frac(onX, X.length),
             desc: '1시간 이상 낮잠을 잔 날은 그날 ‘' + o.label + '’ 기록이 ' + pct(onO, O.length) + '%(' + frac(onO, O.length) + '), 1시간 미만 낮잠을 잔 날은 ' + pct(onX, X.length) + '%(' + frac(onX, X.length) + ') 기록됐어요.',
             strength: Math.round(diff * 1000) / 1000
@@ -375,21 +395,287 @@
     return { full, tracked, pct: pct(full, tracked) };
   }
 
+  /* =====================================================================
+     v41 — 3안: 없어짐(소실) · 약해짐(강도 완화) · 줄어듦(감소 요인)
+     기준은 ‘기록 있는 날’(recordDays)만. 앱을 안 열어 아무 기록도 없는 빈 날은 건너뛴다.
+     ===================================================================== */
+
+  /* 강도 문자열 → 점수: 약함/약 1 · 보통/중 2 · 심함/심 3 */
+  const INTENSITY_SCORE = { '약함': 1, '약': 1, '보통': 2, '중': 2, '심함': 3, '심': 3 };
+  function intensityScore(v) {
+    const s = String(v == null ? '' : v).trim();
+    if (!s) return 0;
+    if (INTENSITY_SCORE[s]) return INTENSITY_SCORE[s];
+    if (/심/.test(s)) return 3;                       /* 심하게 · 극심 … */
+    if (/보통|중간|중정도|중/.test(s)) return 2;
+    if (/약|경미|조금|살짝/.test(s)) return 1;         /* 약하게 · 경미 … */
+    return 0;
+  }
+  const SCORE_FULL = { 1: '약함', 2: '보통', 3: '심함' };
+  const SCORE_SHORT = { 1: '약', 2: '중', 3: '심' };
+  /* 강도 분포 라벨 — 한 가지면 ‘약함/보통/심함’, 섞이면 높은 순 ‘심/중’ 같은 짧은 라벨 */
+  function scoreLabel(scores, forceShort) {
+    const uniq = Array.from(new Set(scores)).sort((a, b) => b - a);
+    if (!uniq.length) return '';
+    if (uniq.length === 1 && !forceShort) return SCORE_FULL[uniq[0]];
+    if (uniq.length === 1) return SCORE_SHORT[uniq[0]];
+    return uniq.map(s => SCORE_SHORT[s]).join('/');
+  }
+  /* 이전 구간 분포 요약 — 낮은 순 ‘보통·심함’ */
+  function scoreSummary(scores) {
+    const uniq = Array.from(new Set(scores)).sort((a, b) => a - b);
+    return uniq.map(s => SCORE_FULL[s]).join('·');
+  }
+
+  /* 같은 달이면 ‘12/14~21’, 다른 달이면 ‘11/29~12/2’ */
+  function mdSpan(a, b) {
+    const da = HL.toDate(a), db = HL.toDate(b);
+    if (da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth()) {
+      return (da.getMonth() + 1) + '/' + da.getDate() + '~' + db.getDate();
+    }
+    return HL.md(a) + '~' + HL.md(b);
+  }
+
+  /* 직전 시작 요인 추론: 전환일 직전 3일 창([turn-3, turn-1])에 새로 나타난
+     med · hospital · exercise · food · caffeine 토큰 중 그 전 기준 기간(창 시작 전~기록 시작)에
+     한 번도 없었던 것 최대 2개. 단정하지 않고 ‘직전 시작: ‘…’.’로만 조용히 덧붙인다. */
+  const START_CATS = { med: 1, hospital: 1, exercise: 1, food: 1, caffeine: 1 };
+  function startTokensOf(e) {
+    const out = [];
+    const add = (t, prio) => { const c = cleanToken(t); if (c) out.push({ t: c, prio: prio }); };
+    const splitRx = s => String(s || '').split(/[·,/\n+]+/).map(x => x.trim()).filter(Boolean);
+    if (e.cat === 'med') {
+      /* 약 이름이 있으면 그 이름 하나(‘소청룡탕’)만. 이름이 없을 때만 태그 */
+      if (cleanToken(e.name)) add(e.name, 0);
+      else (e.tags || []).forEach(t => add(t, 5));
+    } else if (e.cat === 'hospital') {
+      /* 처방·시술(rx) 토큰이 있으면 그것을(‘코세척’ 등), 없으면 병원 이름 */
+      const rx = splitRx(e.rx).map(t => cleanToken(t)).filter(Boolean);
+      if (rx.length) rx.forEach(t => add(t, 1));
+      else add(e.name, 2);
+    } else if (e.cat === 'caffeine' || e.cat === 'exercise') {
+      if (cleanToken(e.name)) add(e.name, e.cat === 'caffeine' ? 2 : 3);
+      else (e.tags || []).forEach(t => add(t, 5));
+    } else if (e.cat === 'food') {
+      /* 음식 태그(‘야식’·‘외식’) 우선, 없으면 음식 이름 */
+      const ft = (e.foodTags || []).map(t => cleanToken(t)).filter(Boolean);
+      if (ft.length) ft.forEach(t => add(t, 4));
+      else add(e.name, 4);
+    }
+    return out;
+  }
+  function guessStartFactors(turnDate) {
+    if (!turnDate) return [];
+    const winStart = HL.addDays(turnDate, -3);
+    const winEnd = HL.addDays(turnDate, -1);
+    const seenBefore = new Set();
+    entries().forEach(e => {
+      if (!e || !e.date || !START_CATS[e.cat] || e.date >= winStart) return;
+      startTokensOf(e).forEach(x => seenBefore.add(x.t));
+    });
+    const cand = new Map();
+    entries().forEach(e => {
+      if (!e || !e.date || !START_CATS[e.cat] || e.date < winStart || e.date > winEnd) return;
+      startTokensOf(e).forEach(x => {
+        if (seenBefore.has(x.t)) return;
+        const c = cand.get(x.t);
+        if (!c) cand.set(x.t, { t: x.t, prio: x.prio, first: e.date });
+        else { if (x.prio < c.prio) c.prio = x.prio; if (e.date < c.first) c.first = e.date; }
+      });
+    });
+    return Array.from(cand.values())
+      .sort((a, b) => (a.prio - b.prio) || (a.first < b.first ? -1 : a.first > b.first ? 1 : 0) || (a.t < b.t ? -1 : 1))
+      .slice(0, 2).map(x => x.t);
+  }
+  function startNote(factors) {
+    return factors.length ? ' 직전 시작: ' + factors.map(t => '‘' + t + '’').join(', ') + '.' : '';
+  }
+
+  /* 1) 없어짐 — 기록 있는 날 기준으로 streak >= 3 연속 기록된 구간 뒤,
+     universe 끝까지 absent >= 3 연속으로 그 증상이 없는 경우만(다시 나타나면 현재 없어짐 아님).
+     매일 기록되던 증상(기저율 75%↑)도 빠지지 않고 잡는다. */
+  function resolvedPatterns(universe) {
+    const out = [];
+    const n = universe.length;
+    if (n < 6) return out;
+    const seen = new Set();
+    entries().forEach(e => {
+      if (e && e.cat === 'symptom' && e.name && e.name !== '수면') seen.add(e.name);
+    });
+    Array.from(seen).forEach(name => {
+      const set = symptomDateSet(name);
+      let lastIdx = -1;
+      for (let i = n - 1; i >= 0; i--) { if (set.has(universe[i])) { lastIdx = i; break; } }
+      if (lastIdx < 0) return;
+      const absent = n - 1 - lastIdx;
+      if (absent < 3) return;
+      let startIdx = lastIdx;
+      while (startIdx > 0 && set.has(universe[startIdx - 1])) startIdx--;
+      const streak = lastIdx - startIdx + 1;
+      if (streak < 3) return;
+      const first = universe[startIdx], end = universe[lastIdx], turn = universe[lastIdx + 1];
+      const factors = guessStartFactors(turn);
+      const chip = streak + '일 → ' + absent + '일 없음';
+      out.push({
+        kind: 'resolved', cls: 'p-mint', badge: '없어짐', bcls: 'b-mint', sym: name,
+        title: '‘' + name + '’ 지속 후 중단',
+        chip: chip, frac: chip, pct: 0,
+        desc: mdSpan(first, end) + ' 연속 ' + streak + '일 기록되다 ' + HL.md(turn) + '부터 ' + absent + '일 연속 없어요(다른 기록은 있음).' + startNote(factors),
+        strength: Math.round(Math.min(1, (streak + absent) / 24) * 1000) / 1000
+      });
+    });
+    return out;
+  }
+
+  /* 2) 약해짐 — 강도를 입력한 날만 날짜별 최고 점수로 정렬.
+     최근 2~4일(마지막 강도 기록일부터) 평균이 그 직전 구간(최대 5일) 평균보다 0.75 이상 낮을 때. */
+  function weakenedPatterns(universe, resolvedNames) {
+    const out = [];
+    if (universe.length < 6) return out;
+    const byName = new Map();
+    entries().forEach(e => {
+      if (!e || e.cat !== 'symptom' || !e.name || e.name === '수면' || !e.date) return;
+      const sc = intensityScore(e.intensity);
+      if (!sc) return;
+      if (!byName.has(e.name)) byName.set(e.name, new Map());
+      const dm = byName.get(e.name);
+      if (!dm.has(e.date) || sc > dm.get(e.date)) dm.set(e.date, sc);
+    });
+    byName.forEach((dm, name) => {
+      if (resolvedNames && resolvedNames.has(name)) return;   /* 없어짐 우선 — 중복 표시 안 함 */
+      const rated = Array.from(dm.keys()).sort().map(d => ({ d: d, s: dm.get(d) }));
+      if (rated.length < 4) return;
+      let hit = null;
+      for (let rn = Math.min(4, rated.length - 2); rn >= 2; rn--) {
+        const recent = rated.slice(rated.length - rn);
+        const before = rated.slice(Math.max(0, rated.length - rn - 5), rated.length - rn);
+        if (before.length < 2) continue;
+        const ab = before.reduce((s, x) => s + x.s, 0) / before.length;
+        const ar = recent.reduce((s, x) => s + x.s, 0) / recent.length;
+        if (ab - ar >= 0.75 - 1e-9) { hit = { before: before, recent: recent, ab: ab, ar: ar, diff: ab - ar }; break; }
+      }
+      if (!hit) return;
+      const turnDate = hit.recent[0].d;
+      const factors = guessStartFactors(turnDate);
+      const bs = hit.before.map(x => x.s), rs = hit.recent.map(x => x.s);
+      const chip = scoreLabel(bs) + ' → ' + scoreLabel(rs);
+      const recentUniq = Array.from(new Set(rs));
+      const recentPhrase = recentUniq.length === 1
+        ? SCORE_FULL[recentUniq[0]] + '만 기록됐어요.'
+        : scoreSummary(rs) + ' 위주로 낮아졌어요.';
+      out.push({
+        kind: 'weakened', cls: 'p-teal', badge: '약해짐', bcls: 'b-teal', sym: name,
+        title: '‘' + name + '’ 강도 완화',
+        chip: chip, frac: chip, pct: Math.round(hit.diff * 100),
+        desc: '앞선 ' + hit.before.length + '일은 ' + scoreSummary(bs) + ' 위주였는데 최근 ' + hit.recent.length + '일은 ' + recentPhrase + startNote(factors),
+        strength: Math.round((hit.diff / 3) * 1000) / 1000
+      });
+    });
+    return out;
+  }
+
+  /* 3) 줄어듦 — triggerPatterns의 역상관(완화·보호 요인).
+     원인 있는 날의 증상률(p1)이 없는 날(p0)보다 25%p 이상 낮고 (p1===0 이거나 p0/p1 >= 1.4). */
+  function reducedPatterns(universe) {
+    const out = [];
+    const total = universe.length;
+    if (total < 6) return out;
+    const tokenDays = buildTokenDays();
+    const syms = [];
+    symptomList().forEach(s => {
+      if (s.name === '수면') return;
+      const set = symptomDateSet(s.name);
+      let symAll = 0;
+      universe.forEach(d => { if (set.has(d)) symAll++; });
+      if (symAll < 3) return;
+      syms.push({ name: s.name, set: set, symAll: symAll });
+    });
+    const tokens = [];
+    tokenDays.forEach((set, t) => {
+      let o = 0;
+      universe.forEach(d => { if (set.has(d)) o++; });
+      if (o < 3 || o / total >= 0.75) return;
+      tokens.push(t);
+    });
+    if (!tokens.length || !syms.length) return out;
+
+    syms.forEach(sym => {
+      let best = null;
+      ['same', 'prev'].forEach(scope => {
+        tokens.forEach(t => {
+          const set = tokenDays.get(t);
+          const causePresent = scope === 'prev'
+            ? d => set.has(HL.addDays(d, -1))
+            : d => set.has(d);
+          const g = compareGroups(universe, causePresent, sym.set);
+          if (g.o < 3 || g.x < 3 || g.symAll < 3) return;
+          if (g.o / total >= 0.75) return;
+          const diff = g.p0 - g.p1;
+          if (diff < 0.25 - 1e-9) return;
+          if (g.p1 > 0 && (g.p0 / g.p1) < 1.4) return;
+          const score = diff + (TRIGGER_PREF[t] ? 0.0005 : 0) + (g.p1 === 0 ? 0.001 : 0);
+          if (!best || score > best.score) best = { token: t, scope: scope, g: g, diff: diff, score: score };
+        });
+      });
+      if (!best) return;
+      const g = best.g;
+      const p1 = pct(g.both, g.o), p0 = pct(g.symX, g.x);
+      const chip = p1 + '% vs ' + p0 + '%';
+      out.push({
+        kind: 'reduced', cls: 'p-mint', badge: '줄어듦', bcls: 'b-mint',
+        title: (best.scope === 'prev' ? '전날 ' : '') + '‘' + best.token + '’ → ' + sym.name,
+        chip: chip, frac: chip, pct: p1,
+        desc: (best.scope === 'prev'
+          ? '전날 ‘' + best.token + '’ 기록이 있던 날의 다음 날은 ‘' + sym.name + '’이 ' + p1 + '%(' + frac(g.both, g.o) + '), 전날 기록이 없던 날은 ' + p0 + '%(' + frac(g.symX, g.x) + ') 기록됐어요.'
+          : '‘' + best.token + '’ 기록이 있던 날은 ‘' + sym.name + '’이 ' + p1 + '%(' + frac(g.both, g.o) + '), 없던 날은 ' + p0 + '%(' + frac(g.symX, g.x) + ') 기록됐어요.'),
+        strength: Math.round(best.diff * 1000) / 1000
+      });
+    });
+    return out;
+  }
+
   function analyzePatterns() {
     const universe = recordDays();
     const excluded = new Set();
-    let list = []
+    /* v36~v40 기존 패턴 — 계산 로직 그대로 */
+    const legacy = []
       .concat(triggerPatterns(universe, excluded))
       .concat(sleepPatterns(universe, excluded))
       .concat(periodPatterns(universe, excluded))
       .concat(bpPatterns());
-    list.sort((a, b) => (b.strength - a.strength) || (b.pct - a.pct));
-    const seen = new Set();
-    list = list.filter(p => {
-      if (seen.has(p.title)) return false;
-      seen.add(p.title); return true;
-    }).slice(0, 6);
-    return { list: list, excluded: Array.from(excluded) };
+    /* v41 3안 — 없어짐 · 약해짐 · 줄어듦 */
+    const resolved = resolvedPatterns(universe);
+    const resolvedNames = new Set(resolved.map(p => p.sym));
+    resolved.forEach(p => excluded.delete(p.sym));           /* 매일 기록 중 제외에서 빼기 */
+    const weakened = weakenedPatterns(universe, resolvedNames);
+    weakened.forEach(p => excluded.delete(p.sym));
+    const reduced = reducedPatterns(universe);
+
+    const byStrength = (a, b) => (b.strength - a.strength) || (b.pct - a.pct);
+    const dedupe = arr => {
+      const seen = new Set();
+      return arr.filter(p => { if (seen.has(p.title)) return false; seen.add(p.title); return true; });
+    };
+    /* 최대 8개 — 완화 3종을 종류별로 고르게 먼저(최대 4개), 기존 패턴이 나머지를 채운다.
+       남는 자리가 있으면 완화 3종의 나머지를 뒤에 붙인다. */
+    const groups = [resolved.slice().sort(byStrength), weakened.slice().sort(byStrength), reduced.slice().sort(byStrength)];
+    const fresh = [];
+    let added = true;
+    while (fresh.length < 4 && added) {
+      added = false;
+      for (let i = 0; i < groups.length && fresh.length < 4; i++) {
+        if (groups[i].length) { fresh.push(groups[i].shift()); added = true; }
+      }
+    }
+    const freshAll = dedupe(fresh);
+    const oldAll = dedupe(legacy.slice().sort(byStrength));
+    let list = freshAll.slice(0, 4).concat(oldAll.slice(0, Math.max(0, 8 - freshAll.slice(0, 4).length)));
+    if (list.length < 8) {
+      const rest = [];
+      groups.forEach(g => g.forEach(p => rest.push(p)));
+      list = list.concat(dedupe(rest).slice(0, 8 - list.length));
+    }
+    return { list: list.slice(0, 8), excluded: Array.from(excluded) };
   }
   HL.patternInfo = function () { return analyzePatterns(); };
   HL.computePatterns = function () { return analyzePatterns().list; };
@@ -1426,11 +1712,14 @@
     const pats = pinfo.list;
     const supp = suppAdherence();
     $('#patternCard').innerHTML =
-      '<div class="pat-head"><h3>발견한 패턴</h3><span class="n">비교군과 자동 계산</span></div>' +
+      '<div class="pat-head"><h3>발견한 패턴</h3><span class="n">악화 · 완화 모두</span></div>' +
       (pats.length ? pats.map(p =>
-        '<div class="pattern ' + p.cls + '"><div class="pt"><b>' + esc(p.title) + '</b><em>' + esc(p.frac) + ' · ' + p.pct + '%</em></div>' +
+        '<div class="pattern ' + p.cls + '" data-kind="' + esc(p.kind || '') + '"><div class="pt">' +
+          (p.badge ? '<span class="pbadge ' + esc(p.bcls || '') + '">' + esc(p.badge) + '</span>' : '') +
+          '<b>' + esc(p.title) + '</b><em>' + esc(p.chip || (p.frac + ' · ' + p.pct + '%')) + '</em></div>' +
         '<p>' + esc(p.desc) + '</p></div>'
       ).join('') : '<p class="pat-empty">아직 비교군을 두고 확실하게 겹치는 패턴이 없어요. 평소와 다른 날(늦은 취침·야식·설침 등) 기록이 쌓이면 자동으로 올라와요.</p>') +
+      '<p class="pat-note">· 기록 없는 날은 제외하고, 강도는 입력된 날만 비교해요.<br>· ‘없어짐·약해짐’은 매일 기록되다 바뀐 증상도 잡아내요.</p>' +
       (pinfo.excluded.length ? '<p class="pat-excl"><b>매일 기록 중(비교군 부족)</b> ' + esc(pinfo.excluded.join(', ')) + '</p>' : '') +
       (supp ? '<div class="pattern"><div class="pt"><b>영양제 루틴 지난 30일</b><em>' + supp.full + '/' + supp.tracked + ' · ' + supp.pct + '%</em></div>' +
         '<p>영양제를 체크한 ' + supp.tracked + '일 중 ' + supp.full + '일은 세트를 모두 챙겼어요.</p></div>' : '') +

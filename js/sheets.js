@@ -1111,7 +1111,7 @@
 
     html += '<div class="doc-sec"><h3>의심 생활 패턴 <span class="n">앱이 찾은 겹침</span></h3>';
     if (d.pats.length) {
-      html += d.pats.map(p => '<div class="pattern ' + p.cls + '"><div class="pt"><b>' + esc(p.title) + '</b><em>' + p.frac + ' · ' + p.pct + '%</em></div><p>' + esc(p.desc) + '</p></div>').join('');
+      html += d.pats.map(p => '<div class="pattern ' + p.cls + '"><div class="pt">' + (p.badge ? '<span class="pbadge ' + esc(p.bcls || '') + '">' + esc(p.badge) + '</span>' : '') + '<b>' + esc(p.title) + '</b><em>' + esc(p.chip || (p.frac + ' · ' + p.pct + '%')) + '</em></div><p>' + esc(p.desc) + '</p></div>').join('');
     } else {
       html += '<div class="pat-empty">아직 뚜렷한 패턴이 없어요.</div>';
     }
@@ -1154,7 +1154,7 @@
     }
     L.push('');
     L.push('[의심 생활 패턴]');
-    if (d.pats.length) d.pats.forEach(p => L.push('· ' + p.title + ' (' + p.frac + ', ' + p.pct + '%)'));
+    if (d.pats.length) d.pats.forEach(p => L.push('· ' + p.title + ' (' + (p.chip || (p.frac + ', ' + p.pct + '%')) + ')'));
     else L.push('· 아직 없음');
     return L.join('\n');
   }
