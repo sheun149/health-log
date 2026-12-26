@@ -638,11 +638,13 @@
         '<button class="pgo" type="button" data-act="add-caffeine">추가</button></div>';
     }
     if (cat === 'drug') {
+      /* v40 — 증상 패널과 같은 2줄 구조(1줄 자주 쓰는 약 가로 스크롤, 2줄 직접 입력 + 추가): 390px에서도 placeholder가 온전히 보이게 */
       const chips = inlineQuickNames('drug');
-      return '<div class="ipanel" data-panel="drug">' +
+      return '<div class="ipanel two" data-panel="drug">' +
         '<div class="pchips" role="group" aria-label="자주 쓰는 약">' + chips.map(n => '<button class="pchip" type="button" data-drugquick="' + esc(n) + '" data-name="' + esc(n) + '">' + esc(n) + '</button>').join('') + '</div>' +
+        '<div class="prow">' +
         '<input class="pin" type="text" data-in="drug" placeholder="약 이름 직접 입력 (예: 비염약)" aria-label="약 이름 직접 입력" autocomplete="off" maxlength="24" enterkeyhint="done">' +
-        '<button class="pgo" type="button" data-act="add-drug">추가</button></div>';
+        '<button class="pgo" type="button" data-act="add-drug">추가</button></div></div>';
     }
     if (cat === 'weight') {
       return '<div class="ipanel" data-panel="weight">' +
