@@ -176,6 +176,9 @@
       if (sulT) { ev.stopPropagation(); const on = sulT.classList.toggle('on'); sulT.setAttribute('aria-pressed', on ? 'true' : 'false'); return; }
       const quick = ev.target.closest('[data-quick]');
       if (quick) { ev.stopPropagation(); HL.inlineQuick(quick.getAttribute('data-quick'), quick.getAttribute('data-name')); return; }
+      /* v40 — 약 줄 빠른 칩(소청룡탕·쌍화탕 …): 탭하면 바로 cat 'med'로 기록 */
+      const drugq = ev.target.closest('[data-drugquick]');
+      if (drugq) { ev.stopPropagation(); HL.inlineQuick('drug', drugq.getAttribute('data-name')); return; }
       const act = ev.target.closest('[data-act]');
       if (act) { ev.stopPropagation(); HL.inlineAct(act.getAttribute('data-act')); return; }
       const per = ev.target.closest('[data-per]');

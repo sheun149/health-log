@@ -501,8 +501,9 @@
   }
 
   /* v35 1안 — 하루 카드 인라인 + 칩 확장형
-     늘 10줄: 영양제 → 수면 → 병원 → 컨디션 → 증상 → 운동 → 식사 → 카페인 → 체중 → 혈압
-     (생리·약(영양제 외 약 기록)·메모는 기록이 있을 때만 해당 자리에)
+     늘 11줄: 영양제 → 수면 → 병원 → 컨디션 → 증상 → 운동 → 식사 → 카페인 → 약 → 체중 → 혈압
+     (생리·메모는 기록이 있을 때만 해당 자리에)
+     v40 — 약 줄은 늘 표시. 영양제가 cat 'med'를 쓰므로 약 줄의 인라인 키는 'drug'로 분리한다(색·라벨은 cat 'med' 그대로).
      기록 없는 줄은 '기록 없음' + 오른쪽 + 버튼, + 를 누르면 그 줄 바로 아래 1줄 인라인 패널이 열린다(한 번에 하나만). */
   const IADD_SVG = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>';
   const IADD_MINUS = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M5.5 12h13"/></svg>';
@@ -540,28 +541,31 @@
     }
     if (cat === 'exercise') return HL.presetOrder('exercise', HL.EXERCISE_PRESET).slice(0, 5);
     if (cat === 'caffeine') return HL.presetOrder('caffeine', HL.CAFFEINE_PRESET).slice(0, 4);
+    if (cat === 'drug') return HL.presetOrder('med', HL.MED_PRESET).slice(0, 5);
     return [];
   }
 
   /* v39 — `기록 없음`을 눌러도 오른쪽 + 와 똑같이 그 날 입력 패널이 열린다(모아보기로는 가지 않는다) */
   function emptyHtml(cat) {
     if (!cat) return '<span class="iempty">기록 없음</span>';
-    const lbl = (HL.CAT[cat] || {}).short || '';
+    const lbl = cat === 'drug' ? '약' : ((HL.CAT[cat] || {}).short || '');
     return '<button class="iempty" type="button" data-iadd="' + esc(cat) + '" aria-label="' + esc(lbl) + ' 기록 추가">기록 없음</button>';
   }
 
-  function dayItemHtml(cat, inner, withAdd, label) {
+  /* v40 — key: 인라인 열기·패널 키. 생략하면 cat 그대로. 약 줄은 색·라벨은 'med', 인라인 키만 'drug'로 나눈다 */
+  function dayItemHtml(cat, inner, withAdd, label, key) {
     const C = HL.CAT[cat] || HL.CAT.symptom;
     const lbl = label || C.short;
-    const open = inlineOpen === cat;
+    const kk = key || cat;
+    const open = inlineOpen === kk;
     const btn = withAdd
-      ? '<button class="iadd' + (open ? ' on' : '') + '" type="button" data-inline="' + cat + '" aria-label="' + esc(lbl) + (open ? ' 닫기' : ' 추가') + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + (open ? IADD_MINUS : IADD_SVG) + '</button>'
+      ? '<button class="iadd' + (open ? ' on' : '') + '" type="button" data-inline="' + kk + '" aria-label="' + esc(lbl) + (open ? ' 닫기' : ' 추가') + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + (open ? IADD_MINUS : IADD_SVG) + '</button>'
       : '';
-    return '<div class="ir" data-ir="' + cat + '" style="--c:' + C.color + ';--t:' + C.tint + ';--d:' + C.deep + '">' +
+    return '<div class="ir" data-ir="' + kk + '" style="--c:' + C.color + ';--t:' + C.tint + ';--d:' + C.deep + '">' +
       '<div class="orow' + (withAdd ? ' hasadd' : '') + '">' +
       olabHtml(cat, lbl) +
       '<div class="obtns">' + inner + '</div>' + btn + '</div>' +
-      (open && withAdd ? inlinePanelHtml(cat) : '') + '</div>';
+      (open && withAdd ? inlinePanelHtml(kk) : '') + '</div>';
   }
 
   function inlinePanelHtml(cat) {
@@ -632,6 +636,13 @@
         '<div class="pchips" role="group" aria-label="자주 쓰는 카페인">' + chips.map(n => '<button class="pchip" type="button" data-quick="caffeine" data-name="' + esc(n) + '">' + esc(n) + '</button>').join('') + '</div>' +
         '<input class="pin" type="text" data-in="caffeine" placeholder="직접 입력" aria-label="카페인 직접 입력" autocomplete="off" maxlength="20" enterkeyhint="done">' +
         '<button class="pgo" type="button" data-act="add-caffeine">추가</button></div>';
+    }
+    if (cat === 'drug') {
+      const chips = inlineQuickNames('drug');
+      return '<div class="ipanel" data-panel="drug">' +
+        '<div class="pchips" role="group" aria-label="자주 쓰는 약">' + chips.map(n => '<button class="pchip" type="button" data-drugquick="' + esc(n) + '" data-name="' + esc(n) + '">' + esc(n) + '</button>').join('') + '</div>' +
+        '<input class="pin" type="text" data-in="drug" placeholder="약 이름 직접 입력 (예: 비염약)" aria-label="약 이름 직접 입력" autocomplete="off" maxlength="24" enterkeyhint="done">' +
+        '<button class="pgo" type="button" data-act="add-drug">추가</button></div>';
     }
     if (cat === 'weight') {
       return '<div class="ipanel" data-panel="weight">' +
@@ -732,14 +743,15 @@
     rows.push(dayItemHtml('food', chipsOf('food'), true));
     /* 8 카페인 */
     rows.push(dayItemHtml('caffeine', chipsOf('caffeine'), true));
-    /* 약(영양제 외 약 기록) · 메모 — 있는 날에만 해당 자리에 */
+    /* 9 약(영양제 외 약 기록) — v40 늘 표시 · 인라인 키 drug · 라벨은 약(med) 모아보기 */
     const medIts = byCat('med');
-    if (medIts.length) rows.push(dayItemHtml('med', medIts.map(ochipHtml).join(''), false, '약'));
+    rows.push(dayItemHtml('med', medIts.length ? medIts.map(ochipHtml).join('') : emptyHtml('drug'), true, '약', 'drug'));
+    /* 메모 — 있는 날에만 */
     const memoIts = byCat('memo');
     if (memoIts.length) rows.push(dayItemHtml('memo', memoIts.map(ochipHtml).join(''), false));
-    /* 9 체중 */
+    /* 10 체중 */
     rows.push(dayItemHtml('weight', chipsOf('weight'), true));
-    /* 10 혈압 */
+    /* 11 혈압 */
     rows.push(dayItemHtml('bp', chipsOf('bp'), true));
     if (!shown.length && flt.length && all.length) {
       rows.push('<div class="uempty">고른 카테고리 기록은 없어요 · 다른 기록 ' + all.length + '건은 <b>필터 끄기</b>로 볼 수 있어요</div>');
@@ -833,6 +845,24 @@
     HL.toast('운동 ' + name + (detail ? ' ' + detail : '') + ' 기록했어요');
     return e;
   }
+  /* v40 — 약 빠른 칩·직접 입력 저장. 이름에 탕·환·첩(또는 한약)이 있으면 ['한약'], 아니면 ['약'] */
+  function drugTags(name) {
+    return /(탕|환|첩|한약)/.test(String(name || '')) ? ['한약'] : ['약'];
+  }
+  function inlineAddDrug(k, name) {
+    name = String(name || '').trim().slice(0, 24);
+    if (!name) { HL.toast('약 이름을 적어 주세요'); return null; }
+    const e = {
+      id: HL.uid('e'), date: k, time: HL.nowTime(), cat: 'med', name,
+      tags: drugTags(name), detail: '', intensity: '', src: 'inline', memo: ''
+    };
+    HL.state.entries.push(e);
+    if (HL.dictCatOf(name) !== 'med') HL.learnWord(name, 'med');
+    inlineMarkNew(e);
+    inlineFinish(false);
+    HL.toast('약 ' + name + ' 기록했어요');
+    return e;
+  }
   function inlineAddCaffeine(k, name) {
     name = String(name || '').trim().slice(0, 20);
     if (!name) { HL.toast('카페인 이름을 적어 주세요'); return null; }
@@ -857,6 +887,7 @@
       return inlineAddExercise(k, name, isNaN(mins) ? 0 : mins);
     }
     if (cat === 'caffeine') return inlineAddCaffeine(k, name);
+    if (cat === 'drug') return inlineAddDrug(k, name);
     return null;
   };
 
@@ -905,6 +936,7 @@
       return;
     }
     if (act === 'add-caffeine') { inlineAddCaffeine(k, val('[data-in="caffeine"]')); return; }
+    if (act === 'add-drug') { inlineAddDrug(k, val('[data-in="drug"]')); return; }
     if (act === 'save-sleep') {
       const st = val('[data-in="sleep-start"]');
       const et = val('[data-in="sleep-end"]');
