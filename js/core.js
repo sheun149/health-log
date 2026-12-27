@@ -12,7 +12,7 @@ window.HL = window.HL || {};
     /* v28 — 기존 증상·컨디션을 둘로 나눈다. 증상은 기존 주황 계열 그대로, 컨디션은 겹치지 않는 시안/청록 */
     symptom:  { key: 'symptom',  label: '증상',     short: '증상',     color: '#F09A5C', tint: '#FEF1E7', deep: '#A9531F' },
     condition: { key: 'condition', label: '컨디션',  short: '컨디션',   color: '#0891B2', tint: '#E0F5FA', deep: '#0E6B84' },
-    food:     { key: 'food',     label: '식사·야식', short: '식사',     color: '#E8BE4E', tint: '#FDF6E2', deep: '#8A680C' },
+    food:     { key: 'food',     label: '간식·야식', short: '간식',     color: '#E8BE4E', tint: '#FDF6E2', deep: '#8A680C' },
     caffeine: { key: 'caffeine', label: '카페인',   short: '카페인',   color: '#9E8EE0', tint: '#F1EEFC', deep: '#5A4796' },
     med:      { key: 'med',      label: '약·영양제', short: '약',      color: '#4FC3A8', tint: '#E6F7F1', deep: '#147A65' },
     hospital: { key: 'hospital', label: '병원',     short: '병원',     color: '#6BA3E4', tint: '#EAF2FD', deep: '#2A63A6' },
@@ -24,7 +24,7 @@ window.HL = window.HL || {};
     /* v21 — 생리는 기록(생리 시작·끝)으로만 생기는 줄. 달력 필터·범례 목록에는 따로 넣지 않는다 */
     period:   { key: 'period',   label: '생리',     short: '생리',     color: '#E996B0', tint: '#FCE4EC', deep: '#A94A68' }
   };
-  /* v28 — 수현님이 지정한 순서: 수면 → 병원 → 컨디션 → 증상 → 운동 → 식사 → 카페인 → 체중 → 혈압
+  /* v28 — 수현님이 지정한 순서: 수면 → 병원 → 컨디션 → 증상 → 운동 → 간식 → 카페인 → 체중 → 혈압
      (약·메모는 카페인 뒤·체중 앞에 두어 지정된 9개 끼리의 상대 순서를 지킨다) */
   HL.SPEC_ORDER = ['sleep', 'hospital', 'condition', 'symptom', 'exercise', 'food', 'caffeine', 'weight', 'bp'];
   HL.ORDER = ['sleep', 'hospital', 'condition', 'symptom', 'exercise', 'food', 'caffeine', 'med', 'memo', 'weight', 'bp'];
@@ -37,7 +37,9 @@ window.HL = window.HL || {};
     { label: '나쁨', score: 1 }
   ];
   HL.COND_SCORE = { '최상': 5, '좋음': 4, '보통': 3, '저조': 2, '나쁨': 1 };
-  HL.FOOD_KINDS = ['식사', '외식', '야식'];
+  /* v43 — '식사' → '간식' 교체. 예전 기록의 '식사' 종류는 마이그레이션(HL.migrate)에서 '야식'으로 옮긴다 */
+  HL.FOOD_KINDS = ['간식', '외식', '야식'];
+  HL.LEGACY_FOOD_KINDS = { '식사': '야식' };
   HL.DOW = ['일', '월', '화', '수', '목', '금', '토'];
   HL.INTENSITY = ['약함', '보통', '심함'];
   HL.SLEEP_QUALITY = ['좋음', '보통', '설침'];
@@ -158,7 +160,7 @@ window.HL = window.HL || {};
     /* 수면 (시간이 함께 적힌 경우는 parse.js가 먼저 처리) */
     { cat: 'sleep', words: ['수면', '숙면', '설침'], name: '수면', tags: ['수면'] },
 
-    /* 식사 · 야식 */
+    /* 간식 · 야식 */
     { cat: 'food', words: ['떡볶이', '떡볶'], name: '떡볶이', tags: ['야식', '밀가루', '매운맛'] },
     { cat: 'food', words: ['곱창'], name: '곱창', tags: ['야식', '기름진'] },
     { cat: 'food', words: ['차이나', '짜장', '짬뽕', '중국집'], name: '차이나', tags: ['야식', '밀가루'] },
@@ -171,8 +173,9 @@ window.HL = window.HL || {};
     { cat: 'food', words: ['패스트푸드'], name: '패스트푸드', tags: ['야식', '밀가루'] },
     { cat: 'food', words: ['야식'], name: '야식', tags: ['야식'] },
     { cat: 'food', words: ['외식'], name: '외식', tags: ['외식'] },
-    /* v28 — 식사·야식 안의 종류(식사 · 외식 · 야식)는 여러 개 고를 수 있는 태그 */
-    { cat: 'food', words: ['식사'], name: '식사', tags: ['식사'] },
+    /* v43 — 간식·야식 안의 종류(간식 · 외식 · 야식)는 여러 개 고를 수 있는 태그.
+       '식사'는 더 이상 종류 말이 아니라 새 입력에서는 받지 않는다(기존 기록은 마이그레이션에서 '야식'으로) */
+    { cat: 'food', words: ['간식', '군것질'], name: '간식', tags: ['간식'] },
 
     /* 카페인 */
     { cat: 'caffeine', words: ['디카페인 라떼', '디카페인라떼', '디카페인'], name: '디카페인 라떼', tags: ['카페인', '디카페인', '1잔'] },
@@ -245,41 +248,54 @@ window.HL = window.HL || {};
     return list.slice(-1)[0] || null;
   };
 
-  /* ---------------- v28 — 식사·야식 안의 종류(식사 · 외식 · 야식) ----------------
-     새 기록은 foodTags를 저장하고, 예전 기록은 detail·tags에서 읽어 온다. */
+  /* ---------------- v28 — 간식·야식 안의 종류(간식 · 외식 · 야식) ----------------
+     새 기록은 foodTags를 저장하고, 예전 기록은 detail·tags에서 읽어 온다.
+     v43 — 옛 종류 말 '식사'는 '야식'으로 본다. */
+  HL.normFoodKind = function (t) {
+    const s = String(t == null ? '' : t).trim();
+    if (HL.FOOD_KINDS.indexOf(s) !== -1) return s;
+    return HL.LEGACY_FOOD_KINDS[s] || '';
+  };
   HL.foodTagsOf = function (e) {
     if (!e || e.cat !== 'food') return [];
     if (Array.isArray(e.foodTags)) {
-      const picked = e.foodTags.filter(t => HL.FOOD_KINDS.indexOf(t) !== -1);
+      const picked = HL.sortFoodKinds(e.foodTags);
       if (picked.length) return picked;
     }
     const out = [];
     const d = String(e.detail || '');
+    if (d.indexOf('간식') !== -1) out.push('간식');
     if (d.indexOf('외식') !== -1) out.push('외식');
     if (d.indexOf('야식') !== -1) out.push('야식');
-    if (d.indexOf('식사') !== -1) out.push('식사');
-    if (!out.length && Array.isArray(e.tags) && e.tags.indexOf('외식') !== -1) out.push('외식');
-    return out;
+    if (d.indexOf('식사') !== -1) out.push('야식');   /* v43 — 옛 기록의 '식사'는 '야식' */
+    if (!out.length && Array.isArray(e.tags)) {
+      /* 종류 칩이 아니라 카테고리 라벨('간식·야식')은 종류로 보지 않는다 */
+      e.tags.forEach(t => { const k = HL.normFoodKind(t); if (k) out.push(k); });
+    }
+    return HL.sortFoodKinds(out);
   };
   HL.foodKindsFromText = function (text) {
     const t = String(text || '');
     const out = [];
     if (/외식/.test(t)) out.push('외식');
+    if (/간식|군것질/.test(t)) out.push('간식');
     if (/야식|밤|자기 전|늦게/.test(t)) out.push('야식');
-    if (!out.length) out.push('식사');
+    if (!out.length) out.push('간식');
     return HL.sortFoodKinds(out);
   };
-  /* v35 — 식사 종류 태그를 늘 같은 순서(식사 · 외식 · 야식)로, 중복은 한 번만 */
+  /* v35 — 간식 종류 태그를 늘 같은 순서(간식 · 외식 · 야식)로, 중복은 한 번만
+     v43 — 옛 '식사'는 '야식'으로 옮겨 담는다 */
   HL.sortFoodKinds = function (list) {
     const seen = {}, out = [];
     (Array.isArray(list) ? list : []).forEach(t => {
-      if (HL.FOOD_KINDS.indexOf(t) === -1 || seen[t]) return;
-      seen[t] = 1; out.push(t);
+      const k = HL.normFoodKind(t);
+      if (!k || seen[k]) return;
+      seen[k] = 1; out.push(k);
     });
     out.sort((a, b) => HL.FOOD_KINDS.indexOf(a) - HL.FOOD_KINDS.indexOf(b));
     return out;
   };
-  /* v35 — 식사 표시는 「태그 · 음식 이름」 순서: '외식 · 햄버거', '야식 · 떡볶이'
+  /* v35 — 간식 표시는 「태그 · 음식 이름」 순서: '외식 · 햄버거', '야식 · 떡볶이'
      (달력 띠·하루 카드 칩 모두 이 글자를 쓴다. 음식 이름이 곧 태그인 경우는 한 번만) */
   HL.foodLabel = function (e) {
     if (!e || e.cat !== 'food') return '';
@@ -292,7 +308,7 @@ window.HL = window.HL || {};
       return out.join(' · ');
     }
     const out = rest.concat(name ? [name] : []);
-    return out.join(' · ') || name || '식사';
+    return out.join(' · ') || name || '간식';
   };
 
   /* ---------------- v29 — 병원 '방문 이유'(reasons) 도우미 -------------
@@ -912,6 +928,64 @@ window.HL = window.HL || {};
       const rs = HL.normReasons(e.reasons);
       if (before !== JSON.stringify(rs)) { e.reasons = rs; changed = true; }
     });
+    /* v43 — '식사' 종류를 '간식'으로 바꾸고, 그동안 '식사'로 남긴 기록은 '야식'으로 옮긴다.
+       · foodTags의 '식사' → '야식' (중복 제거 · 순서 간식 → 외식 → 야식)
+       · foodTags가 없으면 tags('식사'→'야식', '식사·야식'→'간식·야식')와 detail에서 종류를 읽어 foodTags를 채운다
+       · 종류 말이 하나도 없던 옛 food 기록은 foodTags ['야식']으로 안전하게 보정
+       · 이름은 음식 이름(라면·치킨 등)을 건드리지 않고, 이름 자체가 '식사'였던 기록만 '야식'(종류가 하나면 그 종류)으로 바꾼다
+       · 여러 번 돌려도 같은 결과가 나오도록 이미 바뀐 기록은 건드리지 않는다 */
+    (s.entries || []).forEach(e => {
+      if (!e || e.cat !== 'food') return;
+      const kindOf = t => HL.normFoodKind(t);
+      let ch = false;
+      /* 1) tags — '식사' → '야식', '식사·야식' → '간식·야식' */
+      if (Array.isArray(e.tags)) {
+        const nt = [];
+        e.tags.forEach(t => {
+          let v = t;
+          if (t === '식사·야식') v = '간식·야식';
+          else if (t === '식사') v = '야식';
+          if (nt.indexOf(v) === -1) nt.push(v);
+        });
+        if (nt.join('\u0001') !== e.tags.join('\u0001')) { e.tags = nt; ch = true; }
+      }
+      /* 2) foodTags */
+      if (Array.isArray(e.foodTags) && e.foodTags.length) {
+        const nf = HL.sortFoodKinds(e.foodTags);
+        if (nf.join('\u0001') !== e.foodTags.join('\u0001')) { e.foodTags = nf; ch = true; }
+      } else {
+        const fromTags = [];
+        (e.tags || []).forEach(t => {
+          if (t === '간식·야식' || t === '식사·야식') return;   /* 카테고리 라벨은 종류가 아니다 */
+          const k = kindOf(t);
+          if (k) fromTags.push(k);
+        });
+        const dparts = String(e.detail || '').split('·').map(p => p.trim()).filter(Boolean);
+        const detailKinds = dparts.filter(p => kindOf(p) !== '').map(kindOf);
+        const detailAllKinds = dparts.length > 0 && detailKinds.length === dparts.length;
+        let kinds = HL.sortFoodKinds(fromTags.length ? fromTags : (detailAllKinds ? detailKinds : []));
+        if (!kinds.length) kinds = ['야식'];   /* 옛 food 기록 안전 보정 */
+        e.foodTags = kinds; ch = true;
+      }
+      /* 3) detail — 종류 말만 적힌 detail('식사' · '식사 · 외식' 등)이면 새 종류로 맞춘다 */
+      const dparts = String(e.detail || '').split('·').map(p => p.trim()).filter(Boolean);
+      if (dparts.length && dparts.every(p => kindOf(p) !== '')) {
+        const nd = HL.sortFoodKinds(dparts.map(kindOf)).join(' · ');
+        if (nd && nd !== e.detail) { e.detail = nd; ch = true; }
+      }
+      /* 4) 이름 자체가 '식사'였던 기록만 — 음식 이름은 건드리지 않는다 */
+      if (e.name === '식사') {
+        const kinds = HL.sortFoodKinds(e.foodTags);
+        e.name = kinds.length === 1 ? kinds[0] : '야식';
+        ch = true;
+      }
+      if (ch) changed = true;
+    });
+    /* v43 — 사전에서 '식사' 말을 뺐으니 예전에 배운 '식사'도 지운다 */
+    if (s.learned && typeof s.learned === 'object' && !Array.isArray(s.learned)) {
+      const lk = HL.learnKey('식사');
+      if (s.learned[lk] && s.learned[lk].cat === 'food') { delete s.learned[lk]; changed = true; }
+    }
     if (typeof s.v !== 'number' || s.v < 2) { s.v = 2; changed = true; }
     return changed;
   };
@@ -1188,6 +1262,8 @@ window.HL = window.HL || {};
       HL.state = Object.assign(HL.defaultState(), data);
       HL.state.month = HL.state.month || HL.today().slice(0, 7);
       HL.state.selected = HL.state.selected || HL.today();
+      /* v43 — 예전 버전에서 보관해 둔 안전 백업(‘식사’ 종류 등)도 되돌릴 때 같은 마이그레이션을 거친다 */
+      if (HL.migrate) HL.migrate(HL.state);
       HL.save(true);
       if (HL.renderAll) HL.renderAll();
       if (HL.renderCheckup) HL.renderCheckup();

@@ -158,7 +158,7 @@
       /* v39 — 기록 없는 줄의 `기록 없음`을 누르면 오른쪽 + 와 같이 그 줄 입력 패널을 연다 */
       const iadd2 = ev.target.closest('[data-iadd]');
       if (iadd2) { ev.stopPropagation(); HL.inlineToggle(iadd2.getAttribute('data-iadd')); return; }
-      /* v35 — 인라인 패널 열기/닫기 · 정도·식사 태그 선택 · 방문 이유·설침 토글 · 빠른 칩 · 저장 */
+      /* v35 — 인라인 패널 열기/닫기 · 정도·간식 태그 선택 · 방문 이유·설침 토글 · 빠른 칩 · 저장 */
       const inlineBtn = ev.target.closest('[data-inline]');
       if (inlineBtn) { ev.stopPropagation(); HL.inlineToggle(inlineBtn.getAttribute('data-inline')); return; }
       const sint = ev.target.closest('[data-sint]');

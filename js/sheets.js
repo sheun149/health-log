@@ -43,7 +43,7 @@
   };
 
   /* ---------------- 직접 입력 ---------------- */
-  /* v28 — 수면 → 병원 → 컨디션 → 증상 → 운동 → 식사 → 카페인 → 체중 → 혈압 순서 (생리·약·메모는 특수/보조) */
+  /* v28 — 수면 → 병원 → 컨디션 → 증상 → 운동 → 간식 → 카페인 → 체중 → 혈압 순서 (생리·약·메모는 특수/보조) */
   const CAT_ORDER = ['period', 'sleep', 'hospital', 'condition', 'symptom', 'exercise', 'food', 'caffeine', 'weight', 'bp', 'med', 'memo'];
   let draft = null;
   let draftPhotoUrl = null;
@@ -438,7 +438,7 @@
       time = et || st || time;
     }
     const C = HL.CAT[cat];
-    /* v28 — 식사·야식 종류(식사·외식·야식)를 읽는다 */
+    /* v28 — 간식·야식 종류(간식·외식·야식)를 읽는다 */
     let foodPicked = [];
     if (cat === 'food') {
       foodPicked = HL.$$('#fFood button.is-on').map(b => b.getAttribute('data-v')).filter(v => HL.FOOD_KINDS.indexOf(v) !== -1);
@@ -456,7 +456,7 @@
     if (cat === 'symptom' || cat === 'exercise') e.intensity = (document.querySelector('#fIntensity .is-on') || {}).getAttribute ? document.querySelector('#fIntensity .is-on').getAttribute('data-v') : '보통';
     if (cat === 'food') {
       e.foodTags = foodPicked.slice();
-      e.tags = ['식사·야식'].concat(foodPicked);
+      e.tags = ['간식·야식'].concat(foodPicked);
       if (foodPicked.length) e.detail = foodPicked.join(' · ');
       else if (draft.id && draft.origCat === 'food' && draft.origDetail && !HL.FOOD_KINDS.some(k => String(draft.origDetail).indexOf(k) !== -1)) e.detail = draft.origDetail;
     }
@@ -1505,7 +1505,7 @@
       document.querySelectorAll('#fIntensity button').forEach(x => x.classList.remove('is-on'));
       b.classList.add('is-on');
     }));
-    /* v28 — 식사·야식 종류는 여러 개 고를 수 있다 */
+    /* v28 — 간식·야식 종류는 여러 개 고를 수 있다 */
     document.querySelectorAll('#fFood button').forEach(b => b.addEventListener('click', () => {
       b.classList.toggle('is-on');
       if (draft) draft.foodTags = HL.$$('#fFood button.is-on').map(x => x.getAttribute('data-v'));

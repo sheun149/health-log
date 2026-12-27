@@ -862,9 +862,9 @@
     /* '아프고·결리고'처럼 증상 말줄기에 붙는 어미는 경계에서 빼 둔다 —
        '목 아프고'가 '목 '으로 잘리면 '목 아프'를 못 찾는다. (사전에 어미형 단어를 넣어 처리) */
     const SPLIT = /\s*(?:[,、·\n]|그다음|다음에|그리고|이랑|하고|하구|해서|했는데|했어|였어|있고|나고|갔고|먹고|먹구|마시고|마시구|더니|및|또|랑)\s*/g;
-    /* v35 — 식사 종류 태그(식사·외식·야식)는 한 조각이 아니라 문장 전체 기준으로 모은다.
+    /* v35 — 간식 종류 태그(간식·외식·야식)는 한 조각이 아니라 문장 전체 기준으로 모은다.
        "외식, 햄버거" · "햄버거, 외식" · "외식하고 햄버거" 모두 '외식 · 햄버거' 1건으로,
-       "외식, 외식"은 '외식' 1건만 남긴다. */
+       "외식, 외식"은 '외식' 1건만 남긴다. (v43 — '식사' → '간식' 교체) */
     const allFoodHits = dictHits(rest).filter(h => h.d.cat === 'food');
     const sentenceHasFoodName = allFoodHits.some(h => HL.FOOD_KINDS.indexOf(h.d.name) === -1);
     const sentenceFoodKinds = allFoodHits.length ? HL.foodKindsFromText(rest) : null;
@@ -939,7 +939,7 @@
           if (set) ds.push(set[1] + '세트');
           detail = ds.filter(Boolean).join(' ');
         }
-        /* v28 — 식사·야식 안의 종류(식사 · 외식 · 야식)를 태그로 저장 */
+        /* v28 — 간식·야식 안의 종류(간식 · 외식 · 야식)를 태그로 저장 (v43 — '식사' → '간식') */
         let foodTags = null;
         if (hit.cat === 'food') {
           foodTags = foodKindTags || HL.foodKindsFromText(win);

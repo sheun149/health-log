@@ -1641,7 +1641,7 @@ a { color: inherit; }
 .row2.solo { grid-template-columns: 1fr; }
 
 /* =========================================================
-   바디체크 v28 — 컨디션 2안(5단계) · 식사·야식 종류 · iOS 확대 방지
+   바디체크 v28 — 컨디션 2안(5단계) · 간식·야식 종류(v43 — 식사→간식) · iOS 확대 방지
    ========================================================= */
 :root { --c-condition: #0891B2; --t-condition: #E0F5FA; --d-condition: #0E6B84; }
 
@@ -1689,7 +1689,7 @@ a { color: inherit; }
 }
 .fhint b { font-weight: 800; color: #7A7670; }
 
-/* 직접 추가 시트 — 식사·야식 종류(식사 · 외식 · 야식, 여러 개 고를 수 있다) */
+/* 직접 추가 시트 — 간식·야식 종류(간식 · 외식 · 야식, 여러 개 고를 수 있다) */
 .fkind { display: flex; gap: 6px; }
 .fkind button {
   flex: 1 1 0; min-width: 0; height: 34px; border-radius: 9px; background: #fff;
@@ -1708,7 +1708,7 @@ input, textarea, select { font-size: 16px !important; touch-action: manipulation
 button, a, input, textarea, select { touch-action: manipulation; }
 html, body { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 
-/* 달력 칸 띠 — 식사·야식은 종류(외식·야식)까지 한 줄에 들어가게 살짝 조인다.
+/* 달력 칸 띠 — 간식·야식은 종류(외식·야식)까지 한 줄에 들어가게 살짝 조인다.
    v31 — 같은 기록 반복은 `순환운동 ×2`처럼 한 줄로 합쳐 보여 주므로 살짝 조인다. */
 .bands .b.foodx { letter-spacing: -.055em; }
 .bands .b.rep { letter-spacing: -.055em; }
@@ -1795,7 +1795,7 @@ html, body { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 
 /* =========================================================
    바디체크 v35 — 하루 카드 1안 · 인라인 + 칩 확장형
-   늘 10줄(영양제 → 수면 → 병원 → 컨디션 → 증상 → 운동 → 식사 → 카페인 → 체중 → 혈압)
+   늘 10줄(영양제 → 수면 → 병원 → 컨디션 → 증상 → 운동 → 간식 → 카페인 → 체중 → 혈압)
    기록 없는 줄은 「기록 없음」 + 오른쪽 + 버튼 · 누르면 그 줄 아래 1줄 인라인 패널(하나만)
    ========================================================= */
 .day-rows .orow.hasadd { grid-template-columns: 48px minmax(0, 1fr) 24px; column-gap: 8px; }

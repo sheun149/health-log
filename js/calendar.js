@@ -47,8 +47,9 @@
   };
 
   /* ---------- 달력 띠 ---------- */
-  /* v35 — 식사·야식 띠는 「태그 · 음식 이름」 순서: '외식 · 햄버거', '야식 · 떡볶이'
-     (HL.foodLabel — 하루 카드 칩과 같은 글자를 쓴다) */
+  /* v35 — 간식·야식 띠는 「태그 · 음식 이름」 순서: '외식 · 햄버거', '야식 · 떡볶이'
+     (HL.foodLabel — 하루 카드 칩과 같은 글자를 쓴다)
+     v43 — '식사' → '간식' 교체 */
   function foodBandText(e) {
     return HL.foodLabel(e);
   }
@@ -182,7 +183,7 @@
         .forEach(e => sb.push(Object.assign({ cat: 'sleep' }, HL.sleepBandParts(e))));
       out.push.apply(out, sb.slice(0, 3));   /* 기상·취침 + 낮잠까지 3줄 */
     }
-    /* v28 — 수현님이 지정한 순서: 수면 → 병원 → 컨디션 → 증상 → 운동 → 식사 → 카페인 → (약·메모) → 체중 → 혈압 */
+    /* v28 — 수현님이 지정한 순서: 수면 → 병원 → 컨디션 → 증상 → 운동 → 간식 → 카페인 → (약·메모) → 체중 → 혈압 */
     const hosp = list.filter(e => e.cat === 'hospital')[0];
     if (hosp) out.push({ cat: 'hospital', text: hospitalBandText(hosp) });
     const cond = list.filter(e => e.cat === 'condition').slice(-1)[0];
@@ -501,7 +502,7 @@
   }
 
   /* v35 1안 — 하루 카드 인라인 + 칩 확장형
-     늘 11줄: 영양제 → 수면 → 병원 → 컨디션 → 증상 → 운동 → 식사 → 카페인 → 약 → 체중 → 혈압
+     늘 11줄: 영양제 → 수면 → 병원 → 컨디션 → 증상 → 운동 → 간식 → 카페인 → 약 → 체중 → 혈압
      (생리·메모는 기록이 있을 때만 해당 자리에)
      v40 — 약 줄은 늘 표시. 영양제가 cat 'med'를 쓰므로 약 줄의 인라인 키는 'drug'로 분리한다(색·라벨은 cat 'med' 그대로).
      기록 없는 줄은 '기록 없음' + 오른쪽 + 버튼, + 를 누르면 그 줄 바로 아래 1줄 인라인 패널이 열린다(한 번에 하나만). */
@@ -510,7 +511,7 @@
   let inlineOpen = null;
   let inlineDate = null;
   let inlineSymptomInt = '보통';
-  let inlineFoodTag = '식사';
+  let inlineFoodTag = '간식';
   let inlineSleepKind = 'night';   /* v38 — 인라인 수면 패널의 밤잠/낮잠 선택 */
 
   /* v28 — 컨디션 2안: 5단계 상태 칩 한 줄 · 기록이 없어도 보이고 누르면 바로 남는다 (패널 없음) */
@@ -626,7 +627,7 @@
     }
     if (cat === 'food') {
       return '<div class="ipanel" data-panel="food">' +
-        '<div class="pint pfk" role="group" aria-label="식사 종류">' + HL.FOOD_KINDS.map(t => '<button type="button" data-foodtag="' + t + '" class="' + (inlineFoodTag === t ? 'on' : '') + '" aria-pressed="' + (inlineFoodTag === t ? 'true' : 'false') + '">' + t + '</button>').join('') + '</div>' +
+        '<div class="pint pfk" role="group" aria-label="간식 종류">' + HL.FOOD_KINDS.map(t => '<button type="button" data-foodtag="' + t + '" class="' + (inlineFoodTag === t ? 'on' : '') + '" aria-pressed="' + (inlineFoodTag === t ? 'true' : 'false') + '">' + t + '</button>').join('') + '</div>' +
         '<input class="pin" type="text" data-in="food" placeholder="메뉴" aria-label="메뉴 이름" autocomplete="off" maxlength="24" enterkeyhint="done">' +
         '<button class="pgo" type="button" data-act="add-food">추가</button></div>';
     }
@@ -741,7 +742,7 @@
     rows.push(dayItemHtml('symptom', chipsOf('symptom', e => e.name === '수면'), true));
     /* 6 운동 */
     rows.push(dayItemHtml('exercise', chipsOf('exercise'), true));
-    /* 7 식사 */
+    /* 7 간식 */
     rows.push(dayItemHtml('food', chipsOf('food'), true));
     /* 8 카페인 */
     rows.push(dayItemHtml('caffeine', chipsOf('caffeine'), true));
@@ -925,16 +926,16 @@
     if (act === 'add-food') {
       const name = val('[data-in="food"]').slice(0, 24);
       if (!name) { HL.toast('메뉴를 적어 주세요'); return; }
-      const tag = inlineFoodTag || '식사';
+      const tag = inlineFoodTag || '간식';
       const e = {
         id: HL.uid('e'), date: k, time: now, cat: 'food', name, detail: tag,
-        tags: ['식사·야식', tag], foodTags: [tag], intensity: '', src: 'inline', memo: ''
+        tags: ['간식·야식', tag], foodTags: [tag], intensity: '', src: 'inline', memo: ''
       };
       HL.state.entries.push(e);
       if (HL.dictCatOf(name) !== 'food') HL.learnWord(name, 'food');
       inlineMarkNew(e);
       inlineFinish(false);
-      HL.toast('식사 ' + tag + ' · ' + name + ' 기록했어요');
+      HL.toast('간식 ' + tag + ' · ' + name + ' 기록했어요');
       return;
     }
     if (act === 'add-caffeine') { inlineAddCaffeine(k, val('[data-in="caffeine"]')); return; }
@@ -1056,7 +1057,7 @@
         if (e.memo) bits.push(e.memo);
       }
     } else if (e.cat === 'food') {
-      /* v35 — 하루 카드 식사 칩도 「태그 · 음식 이름」 순서: '외식 · 햄버거' */
+      /* v35 — 하루 카드 간식 칩도 「태그 · 음식 이름」 순서: '외식 · 햄버거' */
       main = HL.foodLabel(e);
       if (e.memo) bits.push(e.memo);
     } else {

@@ -49,10 +49,11 @@
   function pct(a, b) { return b ? Math.round((a / b) * 100) : 0; }
   function frac(a, b) { return a + '/' + b; }
 
-  /* 단순 카테고리·행위 라벨은 원인 토큰으로 쓰지 않는다 (예: ‘운동’, ‘수면’, ‘식사’, ‘1잔’) */
+  /* 단순 카테고리·행위 라벨은 원인 토큰으로 쓰지 않는다 (예: ‘운동’, ‘수면’, ‘간식’, ‘1잔’)
+     v43 — '식사' 계열 라벨도 혹시 모를 오탐 방지로 그대로 불용어에 둔다 */
   const TRIGGER_BLOCK = {
     '수면': 1, '숙면': 1, '취침': 1, '기상': 1, '설침': 1, '잠': 1,
-    '1잔': 1, '2잔': 1, '3잔': 1, '식사': 1, '식사·야식': 1, '운동': 1, '체중': 1, '체중·인바디': 1,
+    '1잔': 1, '2잔': 1, '3잔': 1, '식사': 1, '식사·야식': 1, '간식': 1, '간식·야식': 1, '운동': 1, '체중': 1, '체중·인바디': 1,
     '혈압': 1, '컨디션': 1, '병원': 1, '증상': 1, '약': 1, '영양제': 1, '약·영양제': 1,
     '카페인': 1, '생리': 1, '메모': 1, '수축기': 1, '이완기': 1, '최상': 1, '좋음': 1, '보통': 1,
     '저조': 1, '나쁨': 1, '약함': 1, '심함': 1
@@ -750,7 +751,7 @@
       if (items.length) groups.push({ cat: 'condition', label: '컨디션', items });
     }
     const catGroups = [
-      ['caffeine', '카페인'], ['exercise', '운동'], ['food', '식사 · 야식'], ['med', '약'], ['hospital', '병원']
+      ['caffeine', '카페인'], ['exercise', '운동'], ['food', '간식 · 야식'], ['med', '약'], ['hospital', '병원']
     ];
     catGroups.forEach(([cat, label]) => {
       const list = entries().filter(e => e.cat === cat);
@@ -1167,7 +1168,7 @@
     const win = periodWindow();
     const inPeriod = days.filter(d => win.has(d)).length;
     const caffPrev = days.filter(d => entries().some(x => x.date === HL.addDays(d, -1) && x.cat === 'caffeine')).length;
-    const nightPrev = days.filter(d => entries().some(x => x.date === HL.addDays(d, -1) && x.cat === 'food' && /야식/.test(x.tags.join(' ') + x.detail))).length;
+    const nightPrev = days.filter(d => entries().some(x => x.date === HL.addDays(d, -1) && x.cat === 'food' && HL.foodTagsOf(x).indexOf('야식') !== -1)).length;
     const bpSame = entries().filter(e => e.cat === 'bp' && days.indexOf(e.date) !== -1);
     const bpAvg = bpSame.length ? Math.round(bpSame.reduce((a, e) => a + e.sys, 0) / bpSame.length) + ' / ' + Math.round(bpSame.reduce((a, e) => a + e.dia, 0) / bpSame.length) : null;
     const sleepPrev = days.map(d => {
@@ -1255,12 +1256,12 @@
   /* ---------------- v39 — 카테고리 전체 몰아보기 ----------------
      하루 카드 줄 앞쪽 카테고리 이름(라벨)을 누르면 들어오는 화면.
      수면·체중·혈압은 위의 전용 몰아보기(sleepDetail·weightDetail·bpDetail)를 쓰고,
-     증상·컨디션·운동·식사·카페인·약·메모·생리는 여기서 카테고리 전체 기록을 최근 순으로 모아 보여 준다. */
+     증상·컨디션·운동·간식·카페인·약·메모·생리는 여기서 카테고리 전체 기록을 최근 순으로 모아 보여 준다. */
   const CAT_EMPTY = {
     symptom: '아직 증상 기록이 없어요. 하루 카드의 증상 칸에서 남겨 보세요.',
     condition: '아직 컨디션 기록이 없어요. 하루 카드의 컨디션 5단계를 눌러 남겨 보세요.',
     exercise: '아직 운동 기록이 없어요. 하루 카드의 운동 칸에서 남겨 보세요.',
-    food: '아직 식사 기록이 없어요. 하루 카드의 식사 칸에서 남겨 보세요.',
+    food: '아직 간식 기록이 없어요. 하루 카드의 간식 칸에서 남겨 보세요.',
     caffeine: '아직 카페인 기록이 없어요. 하루 카드의 카페인 칸에서 남겨 보세요.',
     memo: '아직 메모 기록이 없어요. 하루 카드의 메모 칸에서 남겨 보세요.'
   };
@@ -1512,7 +1513,7 @@
     return [x.intensity, x.detail, x.memo].filter(Boolean).join(' · ');
   }
 
-  /* 카테고리 이름과 같은 말이 겹치지 않게 ('식사·야식 · 야식' → '식사·야식') */
+  /* 카테고리 이름과 같은 말이 겹치지 않게 ('간식·야식 · 야식' → '간식·야식') */
   function hospSub(x) {
     const label = (HL.CAT[x.cat] || {}).label || '';
     const v = hospVal(x);
@@ -1749,7 +1750,7 @@
     HL.renderPatterns();
   };
   /* v39 — 하루 카드 줄 앞쪽 카테고리 이름(라벨) 탭 → 그 카테고리의 그동안의 기록 몰아보기.
-     수면·체중·혈압은 전용 몰아보기, 나머지(증상·컨디션·운동·식사·카페인·약·메모·생리)는 카테고리 전체 몰아보기,
+     수면·체중·혈압은 전용 몰아보기, 나머지(증상·컨디션·운동·간식·카페인·약·메모·생리)는 카테고리 전체 몰아보기,
      병원은 진료·처방·다음 진료일·방문 이유가 모두 보이는 병원·검진 탭의 진료 이력으로 간다. */
   HL.openCat = function (cat) {
     if (!HL.CAT || !HL.CAT[cat]) return false;
