@@ -500,6 +500,29 @@ window.HL = window.HL || {};
     { name: '편평등 · 일자목', area: '목 · 등 · 체형' },
     { name: '발 앞꿈치로 걷기', area: '습관 · 보행' }
   ];
+  /* v42 — 불편 관리 정규화: 기존 care(string[])는 그대로 두고 pinned · careChecks · careStart를 안전하게 채운다 */
+  HL.normIssue = function (it) {
+    if (!it || typeof it !== 'object') return it;
+    it.care = Array.isArray(it.care) ? it.care.filter(c => typeof c === 'string' && c.trim()) : [];
+    it.log = Array.isArray(it.log) ? it.log : [];
+    if (!HL.ISSUE_STAGES.some(st => st.key === it.status)) it.status = 'manage';
+    it.pinned = it.pinned === true;
+    const cc = (it.careChecks && typeof it.careChecks === 'object' && !Array.isArray(it.careChecks)) ? it.careChecks : {};
+    const cs = (it.careStart && typeof it.careStart === 'object' && !Array.isArray(it.careStart)) ? it.careStart : {};
+    const outC = {}, outS = {};
+    it.care.forEach(c => {
+      const m = cc[c];
+      if (m && typeof m === 'object' && !Array.isArray(m)) {
+        const days = {};
+        Object.keys(m).forEach(d => { if (/^\d{4}-\d{2}-\d{2}$/.test(d) && m[d]) days[d] = true; });
+        if (Object.keys(days).length) outC[c] = days;
+      }
+      if (typeof cs[c] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(cs[c])) outS[c] = cs[c];
+    });
+    it.careChecks = outC;
+    it.careStart = outS;
+    return it;
+  };
 
   /* ---------------- 저장소 ---------------- */
   HL.NAME = '바디체크';
@@ -838,12 +861,7 @@ window.HL = window.HL || {};
         it.name = String(it.name || '').slice(0, 40);
         if (!it.name) delete out.learned[k];
       });
-      out.issues.forEach(it => {
-        if (!it || typeof it !== 'object') return;
-        it.care = Array.isArray(it.care) ? it.care : [];
-        it.log = Array.isArray(it.log) ? it.log : [];
-        if (!HL.ISSUE_STAGES.some(st => st.key === it.status)) it.status = 'manage';
-      });
+      out.issues.forEach(it => { if (it && typeof it === 'object') HL.normIssue(it); });
       if (!Array.isArray(out.supp.products)) out.supp.products = [];
       if (HL.migrate(out)) out.__migrated = true;
       return out;

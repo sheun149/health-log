@@ -1341,6 +1341,7 @@
           if (Array.isArray(data.issues)) {
             HL.state.issues = data.issues.filter(it => it && typeof it === 'object');
             HL.state.issues.forEach(it => {
+              if (HL.normIssue) { HL.normIssue(it); return; }
               it.care = Array.isArray(it.care) ? it.care : [];
               it.log = Array.isArray(it.log) ? it.log : [];
               if (!HL.ISSUE_STAGES.some(st => st.key === it.status)) it.status = 'manage';

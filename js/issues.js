@@ -1,12 +1,14 @@
 /* =========================================================
-   바디체크 (v14) — 몸 불편 관리 · 내 몸 과제
+   바디체크 (v42) — 몸 불편 관리 · 내 몸 과제
    (패턴·병원 → 불편 관리 서브탭 / localStorage 저장 · JSON 백업 포함)
+   v42 — 우선 관리 상단 고정(pinned) + 관리법 시작일·날짜별 실천 체크
    ========================================================= */
 (function (HL) {
   'use strict';
   const $ = HL.$, esc = HL.esc;
 
   const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>';
+  const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 
   let careEdit = false;   /* 관리법 태그 편집 중인가 (화면 상태라 저장하지 않음) */
   let logStatus = '';     /* 변화 기록 시트에서 고른 상태 */
@@ -34,6 +36,67 @@
     const s = it.start || lastLogDate(it);
     if (!s) return 0;
     return HL.diffDays(s, HL.today()) + 1;
+  }
+
+  /* ---------- v42: 우선 관리 · 관리법 실천 체크 ---------- */
+  function careList(it) {
+    return (it && Array.isArray(it.care) ? it.care : []).filter(c => c && String(c).trim());
+  }
+  function ensureCareMaps(it) {
+    if (!it.careChecks || typeof it.careChecks !== 'object' || Array.isArray(it.careChecks)) it.careChecks = {};
+    if (!it.careStart || typeof it.careStart !== 'object' || Array.isArray(it.careStart)) it.careStart = {};
+  }
+  function careStartOf(it, text) {
+    const cs = (it && it.careStart && typeof it.careStart === 'object') ? it.careStart : {};
+    const s = cs[text];
+    if (typeof s === 'string' && ISO_RE.test(s)) return s;
+    return it.start || HL.today();
+  }
+  function careCheckedOn(it, text, date) {
+    const cc = (it && it.careChecks && typeof it.careChecks === 'object') ? it.careChecks : {};
+    const m = cc[text];
+    return !!(m && m[date]);
+  }
+  /* 시작일(없으면 it.start, 그것도 없으면 오늘)부터 오늘까지(양끝 포함, 최소 1일) 중 체크된 일수 / 전체 일수 */
+  function careCount(it, text) {
+    const today = HL.today();
+    let start = careStartOf(it, text);
+    if (start > today) start = today;
+    const total = Math.max(1, HL.diffDays(start, today) + 1);
+    const cc = (it && it.careChecks && typeof it.careChecks === 'object') ? it.careChecks : {};
+    const m = cc[text] || {};
+    let done = 0;
+    Object.keys(m).forEach(d => { if (m[d] && d >= start && d <= today) done++; });
+    if (done > total) done = total;
+    return { start: start, done: done, total: total };
+  }
+  HL.issueCareCount = careCount;
+
+  function toggleCareCheck(it, text) {
+    const today = HL.today();
+    ensureCareMaps(it);
+    const cur = it.careChecks[text];
+    const m = (cur && typeof cur === 'object' && !Array.isArray(cur)) ? cur : (it.careChecks[text] = {});
+    if (m[today]) delete m[today]; else m[today] = true;
+    if (!Object.keys(m).length) delete it.careChecks[text];
+    saveIssue(it);
+  }
+
+  /* 단순 ‘과제 등록’·상태 전이가 아닌 실제 점검 기록 */
+  function isPlainLog(l) {
+    if (!l) return true;
+    const t = String(l.text || '').trim();
+    if (!t || t === '과제 등록') return true;
+    if (/^.+ → .+$/.test(t)) return true;
+    if (/^(주의|관리 중|호전 중|완화됨)(로|으로) 바꿈$/.test(t)) return true;
+    return false;
+  }
+  function latestCheck(it) {
+    const logs = (it.log || []).filter(l => l && l.date).slice()
+      .sort((a, b) => (a.date + (a.id || '')) < (b.date + (b.id || '')) ? 1 : -1);
+    if (!logs.length) return null;
+    const real = logs.filter(l => !isPlainLog(l));
+    return real[0] || logs[0];
   }
 
   HL.issueSummary = function () {
@@ -93,34 +156,115 @@
       '</section>';
   }
 
+  function starBtnHtml(it, solid) {
+    return '<button class="' + (solid ? 'iv-pinbtn' : 'iv-star') + '" type="button" data-pin="' + esc(it.id) + '" ' +
+      'aria-label="' + (solid ? '우선 관리 해제' : '우선 관리로 올리기') + '"' + (solid ? ' aria-pressed="true"' : '') + '>' +
+      (solid ? '★' : '☆') + '</button>';
+  }
+
+  /* 우선 관리 카드 — 흰 카드 + 민트 테두리 + 인라인 오늘 체크리스트 */
+  function focusCardHtml(it) {
+    const st = stageOf(it);
+    const care = careList(it);
+    const today = HL.today();
+    const doneToday = care.filter(c => careCheckedOn(it, c, today)).length;
+    const bits = [];
+    bits.push((it.start ? HL.md(it.start) + ' 시작 · ' : '') + '<b class="iv-dn">D+' + dayCount(it) + '</b>');
+    if (care.length) bits.push('오늘 ' + doneToday + '/' + care.length + ' 점검');
+
+    let chk;
+    if (care.length) {
+      chk = '<div class="iv-chklist">' + care.map(c => {
+        const on = careCheckedOn(it, c, today);
+        const cc = careCount(it, c);
+        return '<button class="iv-chk' + (on ? ' on' : '') + '" type="button" data-chk="' + esc(c) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+          '<span class="iv-box" aria-hidden="true">✓</span>' +
+          '<span class="iv-ctxt">' + esc(c) + '</span>' +
+          '<span class="iv-cnt">' + cc.done + '/' + cc.total + '일</span>' +
+          '</button>';
+      }).join('') + '</div>';
+    } else {
+      chk = '<div class="iv-chklist"><button class="iv-chkadd" type="button" data-care-cta="' + esc(it.id) + '">관리법 적기 <b>＋</b></button></div>';
+    }
+
+    const lg = latestCheck(it);
+    const lastHtml = lg ? '최근 점검 · ' + HL.md(lg.date) + ' “' + esc(lg.text) + '”' : '최근 점검 · 아직 없음';
+
+    return '<div class="iv-focus" data-s="' + it.status + '" data-issue="' + esc(it.id) + '">' +
+      '<div class="iv-ftop">' +
+        '<div class="iv-fnames"><span class="iv-fname">' + esc(it.name) + '</span>' +
+        '<span class="iv-badge" data-s="' + it.status + '">' + st.label + '</span></div>' +
+        starBtnHtml(it, true) +
+      '</div>' +
+      '<div class="iv-fmeta">' + bits.join(' · ') + '</div>' +
+      chk +
+      '<div class="iv-ffoot">' +
+        '<span class="iv-last">' + lastHtml + '</span>' +
+        '<button class="iv-logadd" type="button" data-log-add="' + esc(it.id) + '">＋ 기록</button>' +
+      '</div>' +
+      '</div>';
+  }
+
+  /* 다른 등록 과제 — 컴팩트한 한 줄 행 */
+  function compactRowHtml(it) {
+    const st = stageOf(it);
+    const last = HL.issueLast(it);
+    return '<div class="iv-crow" role="button" tabindex="0" data-s="' + it.status + '" data-issue="' + esc(it.id) + '">' +
+      '<span class="iv-cdot" aria-hidden="true"></span>' +
+      '<span class="iv-name">' + esc(it.name) + '</span>' +
+      '<span class="iv-badge" data-s="' + it.status + '">' + st.label + '</span>' +
+      '<span class="iv-date">' + (last ? HL.md(last) : '-') + '</span>' +
+      starBtnHtml(it, false) +
+      '</div>';
+  }
+
+  /* 0개 고정 상태 — 기존 부위별 그룹 목록 유지 + 각 행 오른쪽 ☆ */
+  function groupHtml(g) {
+    return '<section class="iv-group">' +
+      '<div class="iv-gh"><span>' + esc(g.name) + '</span><b>' + g.items.length + '</b></div>' +
+      '<div class="iv-gcard">' + g.items.map(it => {
+        const st = stageOf(it);
+        const last = HL.issueLast(it);
+        const n = (it.log || []).length;
+        const care = careList(it);
+        const meta = (last ? HL.md(last) : '-') + (n ? ' · ' + n + '회' : '');
+        return '<div class="iv-row" role="button" tabindex="0" data-s="' + it.status + '" data-issue="' + esc(it.id) + '">' +
+          '<span class="iv-l1">' +
+          '<span class="iv-name">' + esc(it.name) + '</span>' +
+          '<span class="iv-badge" data-s="' + it.status + '">' + st.label + '</span>' +
+          '<span class="iv-date">' + meta + '</span>' +
+          starBtnHtml(it, false) +
+          '</span>' +
+          (care.length
+            ? '<span class="iv-band"><span class="iv-lab">관리법</span><span class="iv-txt">' + esc(care.join(' · ')) + '</span></span>'
+            : '<span class="iv-band is-empty" data-care-cta><span class="iv-txt">관리법 적기<b class="iv-plus">＋</b></span></span>') +
+          '</div>';
+      }).join('') + '</div></section>';
+  }
+
   HL.renderIssues = function () {
     const box = $('#issueList');
     if (!box) return;
     const list = HL.issues();
     if (!list.length) { box.innerHTML = emptyHtml(); return; }
 
+    const pinned = list.filter(it => it.pinned === true);
+    const rest = list.filter(it => it.pinned !== true);
     let html = summaryHtml();
-    groupsOf(list).forEach(g => {
-      html += '<section class="iv-group">' +
-        '<div class="iv-gh"><span>' + esc(g.name) + '</span><b>' + g.items.length + '</b></div>' +
-        '<div class="iv-gcard">' + g.items.map(it => {
-          const st = stageOf(it);
-          const last = HL.issueLast(it);
-          const n = (it.log || []).length;
-          const care = (it.care || []).filter(c => c && String(c).trim());
-          const meta = (last ? HL.md(last) : '-') + (n ? ' · ' + n + '회' : '');
-          return '<button class="iv-row" type="button" data-s="' + it.status + '" data-issue="' + esc(it.id) + '">' +
-            '<span class="iv-l1">' +
-            '<span class="iv-name">' + esc(it.name) + '</span>' +
-            '<span class="iv-badge" data-s="' + it.status + '">' + st.label + '</span>' +
-            '<span class="iv-date">' + meta + '</span>' +
-            '</span>' +
-            (care.length
-              ? '<span class="iv-band"><span class="iv-lab">관리법</span><span class="iv-txt">' + esc(care.join(' · ')) + '</span></span>'
-              : '<span class="iv-band is-empty" data-care-cta><span class="iv-txt">관리법 적기<b class="iv-plus">＋</b></span></span>') +
-            '</button>';
-        }).join('') + '</div></section>';
-    });
+
+    if (pinned.length) {
+      html += '<div class="iv-fhead"><span class="iv-ftitle"><i aria-hidden="true">★</i>우선 관리 중</span>' +
+        '<span class="iv-pill">' + pinned.length + '개 고정됨</span></div>';
+      html += pinned.map(focusCardHtml).join('');
+      if (rest.length) {
+        html += '<div class="iv-shead"><span>다른 등록 과제</span><em>☆ 눌러 위로 올리기</em></div>' +
+          '<div class="iv-ccard">' + rest.map(compactRowHtml).join('') + '</div>';
+      }
+    } else {
+      html += '<div class="iv-guide"><em>☆ 눌러 우선 관리로 올리기</em></div>';
+      groupsOf(list).forEach(g => { html += groupHtml(g); });
+    }
+
     html += '<button class="iv-foot" type="button" data-issue-add>' + PLUS + '불편 하나 더 등록하기</button>';
     box.innerHTML = html;
   };
@@ -144,14 +288,27 @@
       ' · ' + dayCount(it) + '일째</div>';
   }
 
+  function detailChkHtml(it, c) {
+    const today = HL.today();
+    const on = careCheckedOn(it, c, today);
+    const cc = careCount(it, c);
+    return '<button class="iv-chk' + (on ? ' on' : '') + '" type="button" data-chk="' + esc(c) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+      '<span class="iv-box" aria-hidden="true">✓</span>' +
+      '<span class="iv-ctxt">' + esc(c) + '</span>' +
+      '<span class="iv-cnt">' + HL.md(cc.start) + ' 시작 · ' + cc.done + '/' + cc.total + '일</span>' +
+      '</button>';
+  }
+
   function careHtml(it) {
-    const care = it.care || [];
+    const care = careList(it);
     if (!careEdit) {
-      return '<div class="iv-sh"><span>지금 관리법</span><em>' + (care.length ? '수정' : '추가') + '</em></div>' +
-        '<div class="iv-care" data-care-edit>' +
-        (care.length ? care.map(c => '<span class="iv-tag">' + esc(c) + '</span>').join('')
-          : '<span class="iv-tag" style="background:#F1EFEA;color:#918D9A">아직 없어요 · 눌러서 추가</span>') +
-        '</div>';
+      return '<div class="iv-sh"><span>지금 관리법</span>' +
+        (care.length
+          ? '<button class="iv-shlink" type="button" data-care-edit>수정</button>'
+          : '<em>추가</em>') + '</div>' +
+        (care.length
+          ? '<div class="iv-chklist">' + care.map(c => detailChkHtml(it, c)).join('') + '</div>'
+          : '<div class="iv-chklist"><button class="iv-chkadd" type="button" data-care-edit>관리법 적기 <b>＋</b></button></div>');
     }
     return '<div class="iv-sh"><span>지금 관리법</span><em data-care-done>완료</em></div>' +
       '<div class="iv-care">' + care.map((c, i) =>
@@ -177,6 +334,12 @@
       '</div>';
   }
 
+  function pinBigHtml(it) {
+    const on = it.pinned === true;
+    return '<div class="iv-pinrow"><button class="iv-pinbig' + (on ? ' on' : '') + '" type="button" data-pin-toggle aria-pressed="' + (on ? 'true' : 'false') + '">' +
+      '<span class="iv-pbstar" aria-hidden="true">' + (on ? '★' : '☆') + '</span>' + (on ? '우선 관리 중' : '우선 관리로 올리기') + '</button></div>';
+  }
+
   function paintIssue(it) {
     const st = stageOf(it);
     $('#issueArea').innerHTML = esc(it.area || '') + ' · <b style="color:#57545F">' + st.label + '</b>';
@@ -185,7 +348,8 @@
     $('#issueMeta').textContent = (it.start ? HL.md(it.start) + ' 시작 · ' + dayCount(it) + '일째' : '') +
       (last ? ' · 최근 체크 ' + HL.md(last) : '');
     $('#issueBody').innerHTML =
-      '<div class="iv-sec" style="margin-top:6px">' + stageBarHtml(it) + capHtml(it) + '</div>' +
+      pinBigHtml(it) +
+      '<div class="iv-sec" style="margin-top:12px">' + stageBarHtml(it) + capHtml(it) + '</div>' +
       '<div class="iv-sec">' + careHtml(it) + '</div>' +
       '<div class="iv-sec">' + histHtml(it) + '</div>';
     window.__issueOpen = it.id;
@@ -208,6 +372,18 @@
     HL.state.issues = list;
     HL.save(true);
   }
+
+  HL.toggleIssuePin = function (id) {
+    const it = HL.issueById(id);
+    if (!it) return null;
+    it.pinned = it.pinned !== true;
+    saveIssue(it);
+    HL.renderIssues();
+    const sheet = $('#issueSheet');
+    if (window.__issueOpen === id && sheet && !sheet.hidden) paintIssue(it);
+    HL.toast(it.pinned ? '‘' + it.name + '’ 우선 관리로 올렸어요' : '‘' + it.name + '’ 우선 관리에서 뺐어요');
+    return it.pinned;
+  };
 
   function setStatus(it, key, silent) {
     if (it.status === key) { if (!silent) HL.toast('이미 ' + HL.issueStage(key).label + ' 상태예요'); return false; }
@@ -305,7 +481,8 @@
     }
     const it = {
       id: HL.uid('is'), name: name, area: area, status: status, start: start,
-      care: [], log: [{ id: HL.uid('il'), date: start, text: '과제 등록', status: status }]
+      care: [], pinned: false, careChecks: {}, careStart: {},
+      log: [{ id: HL.uid('il'), date: start, text: '과제 등록', status: status }]
     };
     saveIssue(it);
     HL.closeSheets();
@@ -394,7 +571,8 @@
     if (HL.issues().some(it => it.name === p.name)) { HL.toast('이미 등록한 과제예요'); return; }
     const it = {
       id: HL.uid('is'), name: p.name, area: p.area, status: 'manage', start: HL.today(),
-      care: [], log: [{ id: HL.uid('il'), date: HL.today(), text: '과제 등록', status: 'manage' }]
+      care: [], pinned: false, careChecks: {}, careStart: {},
+      log: [{ id: HL.uid('il'), date: HL.today(), text: '과제 등록', status: 'manage' }]
     };
     saveIssue(it);
     HL.renderIssues();
@@ -408,12 +586,43 @@
       const preset = ev.target.closest('[data-issue-preset]');
       if (preset) { HL.addIssuePreset(preset.getAttribute('data-issue-preset')); return; }
       if (ev.target.closest('[data-issue-add]')) { HL.openIssueForm(); return; }
+      const pin = ev.target.closest('[data-pin]');
+      if (pin) { ev.stopPropagation(); HL.toggleIssuePin(pin.getAttribute('data-pin')); return; }
+      const chk = ev.target.closest('[data-chk]');
+      if (chk) {
+        const host = chk.closest('[data-issue]');
+        const it = host ? HL.issueById(host.getAttribute('data-issue')) : null;
+        if (!it) return;
+        toggleCareCheck(it, chk.getAttribute('data-chk'));
+        HL.renderIssues();
+        return;
+      }
+      const logAdd = ev.target.closest('[data-log-add]');
+      if (logAdd) { ev.stopPropagation(); HL.openIssueLog(logAdd.getAttribute('data-log-add')); return; }
       const row = ev.target.closest('[data-issue]');
       if (row) HL.openIssue(row.getAttribute('data-issue'), { care: !!ev.target.closest('[data-care-cta]') });
+    });
+    if (box) box.addEventListener('keydown', ev => {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      const t = ev.target;
+      if (t && t.matches && t.matches('.iv-row, .iv-crow')) { ev.preventDefault(); t.click(); }
     });
 
     const body = $('#issueBody');
     if (body) body.addEventListener('click', ev => {
+      if (ev.target.closest('[data-pin-toggle]')) {
+        HL.toggleIssuePin(window.__issueOpen);
+        return;
+      }
+      const chk = ev.target.closest('[data-chk]');
+      if (chk) {
+        const it = HL.issueById(window.__issueOpen);
+        if (!it) return;
+        toggleCareCheck(it, chk.getAttribute('data-chk'));
+        paintIssue(it);
+        HL.renderIssues();
+        return;
+      }
       const st = ev.target.closest('[data-stage]');
       if (st) {
         const it = HL.issueById(window.__issueOpen);
@@ -425,13 +634,23 @@
         }
         return;
       }
-      if (ev.target.closest('[data-care-edit]')) { careEdit = true; paintIssue(HL.issueById(window.__issueOpen)); return; }
+      if (ev.target.closest('[data-care-edit]')) {
+        careEdit = true;
+        paintIssue(HL.issueById(window.__issueOpen));
+        const input = $('#careNew');
+        if (input) input.focus();
+        return;
+      }
       if (ev.target.closest('[data-care-done]')) { careEdit = false; paintIssue(HL.issueById(window.__issueOpen)); return; }
       const del = ev.target.closest('[data-care-del]');
       if (del) {
         const it = HL.issueById(window.__issueOpen);
         if (!it) return;
-        it.care.splice(+del.getAttribute('data-care-del'), 1);
+        const idx = +del.getAttribute('data-care-del');
+        const txt = (it.care || [])[idx];
+        it.care.splice(idx, 1);
+        ensureCareMaps(it);
+        if (txt != null) { delete it.careChecks[txt]; delete it.careStart[txt]; }
         saveIssue(it);
         paintIssue(it);
         HL.renderIssues();
@@ -443,7 +662,11 @@
         const v = input ? (input.value || '').trim() : '';
         if (!it || !v) { if (input) input.focus(); return; }
         it.care = it.care || [];
-        if (it.care.indexOf(v) === -1) it.care.push(v);
+        ensureCareMaps(it);
+        if (it.care.indexOf(v) === -1) {
+          it.care.push(v);
+          if (!it.careStart[v]) it.careStart[v] = HL.today();
+        }
         saveIssue(it);
         paintIssue(it);
         HL.renderIssues();
@@ -529,6 +752,8 @@
     open: id => HL.openIssue(id),
     formSave: () => formSave(),
     saveLog: () => saveLog(),
-    paintForm: () => paintForm()
+    paintForm: () => paintForm(),
+    careCount: (it, text) => careCount(it, text),
+    togglePin: id => HL.toggleIssuePin(id)
   };
 })(window.HL);

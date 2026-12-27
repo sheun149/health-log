@@ -1458,6 +1458,70 @@ a { color: inherit; }
 .iv-areapick button.is-on { background: var(--ink); border-color: var(--ink); color: #fff; }
 
 /* =========================================================
+   v42 — 불편 관리 1안: 우선 관리 상단 고정 + 인라인 체크리스트
+   ========================================================= */
+.iv-row { cursor: pointer; }
+.iv-row:active { background: #FCFBF9; }
+.iv-guide { display: flex; justify-content: flex-end; padding: 1px 3px 8px; }
+.iv-guide em { font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: -.02em; color: #9A96A2; white-space: nowrap; }
+.iv-fhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 3px 8px; }
+.iv-ftitle { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 800; letter-spacing: -.04em; color: var(--ink); }
+.iv-ftitle i { font-style: normal; font-size: 14px; line-height: 1; color: var(--ink); }
+.iv-pill { flex: 0 0 auto; font-size: 10.5px; font-weight: 800; letter-spacing: -.02em; color: #147A65; background: #D8F0E7; padding: 4px 9px 4.5px; border-radius: 999px; white-space: nowrap; }
+.iv-shead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 3px 7px; margin-top: 14px; }
+.iv-shead span { font-size: 13px; font-weight: 800; letter-spacing: -.035em; color: #6E6A77; }
+.iv-shead em { font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: -.02em; color: #9A96A2; white-space: nowrap; }
+
+.iv-focus { background: var(--card); border: 1.5px solid rgba(79, 195, 168, .55); border-radius: 18px; box-shadow: var(--shadow); padding: 13px 14px 11px; margin-bottom: 10px; cursor: pointer; }
+.iv-focus:active { background: #FCFDFC; }
+.iv-ftop { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.iv-fnames { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; }
+.iv-fname { font-size: 16.5px; font-weight: 800; letter-spacing: -.045em; color: var(--ink); line-height: 1.25; word-break: keep-all; overflow-wrap: anywhere; }
+.iv-fnames .iv-badge { font-size: 10.5px; padding: 3.5px 7px 4px; }
+.iv-pinbtn { flex: 0 0 auto; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; background: #FFF4DD; color: #E8A225; font-size: 18px; line-height: 1; }
+.iv-pinbtn:active { background: #FBEBCC; }
+.iv-fmeta { margin-top: 4px; font-size: 11.5px; font-weight: 700; letter-spacing: -.02em; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.iv-fmeta .iv-dn { color: #147A65; font-weight: 800; }
+
+.iv-chklist { margin-top: 10px; padding: 4px 11px; background: #F6FBF9; border: 1px solid rgba(79, 195, 168, .24); border-radius: 12px; }
+.iv-chk { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 0; min-height: 34px; text-align: left; }
+.iv-box { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid #D2CFC7; background: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 800; line-height: 1; color: transparent; }
+.iv-chk.on .iv-box { background: #4FC3A8; border-color: #4FC3A8; color: #fff; }
+.iv-ctxt { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 700; letter-spacing: -.03em; color: var(--ink); line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+.iv-chk.on .iv-ctxt { color: #147A65; font-weight: 800; }
+.iv-cnt { flex: 0 0 auto; font-size: 10.5px; font-weight: 700; color: #8E8A96; font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap; }
+.iv-chkadd { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; padding: 11px 0; font-size: 12px; font-weight: 800; color: #147A65; letter-spacing: -.02em; }
+.iv-chkadd b { font-weight: 800; color: #5FA793; }
+
+.iv-ffoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 11px; padding-top: 10px; border-top: 1px solid var(--line); }
+.iv-last { flex: 1 1 auto; min-width: 0; font-size: 11.5px; font-weight: 700; letter-spacing: -.02em; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iv-logadd { flex: 0 0 auto; font-size: 12px; font-weight: 800; letter-spacing: -.02em; color: #147A65; white-space: nowrap; padding: 8px 2px; margin: -8px 0; }
+
+.iv-ccard { background: var(--card); border: 1px solid var(--line-soft); border-radius: 18px; box-shadow: var(--shadow); overflow: hidden; margin-bottom: 12px; }
+.iv-crow { display: flex; align-items: center; gap: 7px; padding: 11px 8px 11px 14px; border-bottom: 1px solid var(--line-soft); position: relative; cursor: pointer; }
+.iv-crow:last-child { border-bottom: 0; }
+.iv-crow:active { background: #FCFBF9; }
+.iv-cdot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--rail, #D8D3CB); }
+.iv-crow[data-s="warn"] { --rail: #E2675F; }
+.iv-crow[data-s="manage"] { --rail: #D8D3CB; }
+.iv-crow[data-s="good"] { --rail: #4FC3A8; }
+.iv-crow[data-s="done"] { --rail: #8B8FE8; }
+.iv-crow .iv-name { font-size: 14px; font-weight: 800; letter-spacing: -.035em; }
+.iv-crow .iv-badge { font-size: 10px; }
+.iv-crow .iv-date { font-size: 10.5px; font-weight: 700; color: var(--ink-3); }
+
+.iv-star { flex: 0 0 auto; width: 30px; height: 30px; display: grid; place-items: center; margin: -6px -4px -6px 0; border-radius: 8px; font-size: 17px; line-height: 1; color: #BDB8C1; }
+.iv-star:active { background: var(--paper-2); color: #E8A225; }
+
+.iv-pinrow { margin-top: 7px; }
+.iv-pinbig { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 38px; border-radius: 12px; background: #fff; border: 1px solid var(--line); font-size: 11.5px; font-weight: 800; letter-spacing: -.02em; color: var(--ink-3); }
+.iv-pinbig .iv-pbstar { font-size: 14px; line-height: 1; }
+.iv-pinbig.on { background: #FFF4DD; border-color: rgba(232, 162, 37, .42); color: #A56D0C; }
+.iv-pinbig.on .iv-pbstar { color: #E8A225; }
+.iv-shlink { font-size: 10px; font-weight: 800; color: var(--ink-3); letter-spacing: -.01em; padding: 7px 4px; margin: -7px -4px; }
+.iv-shlink:active { color: #147A65; }
+
+/* =========================================================
    바디체크 v21 — 하루 카드 2안(에디토리얼 미니멀) 한 줄 통일
    한 줄 = [카테고리 점 + 이름 48px] + [같은 높이(26px)·같은 라운드(8px) 버튼/칩]
    행 사이 1px 헤어라인 · 켜짐은 스톤 차콜 틴트(#ECEAEF · 테두리 없음) + 차콜 글자
