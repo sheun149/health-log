@@ -11,7 +11,8 @@
   const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 
   let careEdit = false;   /* 관리법 태그 편집 중인가 (화면 상태라 저장하지 않음) */
-  let logStatus = '';     /* 변화 기록 시트에서 고른 상태 */
+  let logEffect = '';     /* v44 기록 시트에서 고른 좋아짐/나빠짐/비슷함 */
+  let histFilter = 'all'; /* v44 상세 타임라인 거르기 (전체/좋아짐/나빠짐/비슷함) */
 
   HL.issues = function () { return Array.isArray(HL.state.issues) ? HL.state.issues : []; };
   HL.issueById = function (id) { return HL.issues().filter(it => it.id === id)[0] || null; };
@@ -85,6 +86,7 @@
   /* 단순 ‘과제 등록’·상태 전이가 아닌 실제 점검 기록 */
   function isPlainLog(l) {
     if (!l) return true;
+    if (l.effect === 'better' || l.effect === 'worse' || l.effect === 'same') return false;
     const t = String(l.text || '').trim();
     if (!t || t === '과제 등록') return true;
     if (/^.+ → .+$/.test(t)) return true;
@@ -97,6 +99,30 @@
     if (!logs.length) return null;
     const real = logs.filter(l => !isPlainLog(l));
     return real[0] || logs[0];
+  }
+
+  /* ---------- v44: 좋아짐 / 나빠짐 한 줄 기록 ---------- */
+  const EFFECTS = {
+    better: { label: '좋아짐', ic: '↑' },
+    worse: { label: '나빠짐', ic: '↓' },
+    same: { label: '비슷함', ic: '–' }
+  };
+  function effOf(l) {
+    const e = l && l.effect;
+    return (e === 'better' || e === 'worse' || e === 'same') ? e : '';
+  }
+  function effBadge(e) {
+    const m = EFFECTS[e];
+    if (!m) return '';
+    return '<span class="ef-badge ' + e + '"><i aria-hidden="true">' + m.ic + '</i>' + m.label + '</span>';
+  }
+  function lastRecordHtml(lg) {
+    if (!lg) return '<span class="iv-lastk">최근 기록 · 아직 없음</span>';
+    const ef = effOf(lg);
+    const txt = String(lg.text || '').trim();
+    if (!ef) return '<span class="iv-lastk">최근 기록 · ' + HL.md(lg.date) + ' “' + esc(txt) + '”</span>';
+    return effBadge(ef) + (txt ? '<span class="iv-lasttxt">' + esc(txt) + '</span>' : '') +
+      '<span class="iv-lastdate">· ' + HL.md(lg.date) + '</span>';
   }
 
   HL.issueSummary = function () {
@@ -188,7 +214,7 @@
     }
 
     const lg = latestCheck(it);
-    const lastHtml = lg ? '최근 점검 · ' + HL.md(lg.date) + ' “' + esc(lg.text) + '”' : '최근 점검 · 아직 없음';
+    const lastHtml = lastRecordHtml(lg);
 
     return '<div class="iv-focus" data-s="' + it.status + '" data-issue="' + esc(it.id) + '">' +
       '<div class="iv-ftop">' +
@@ -199,7 +225,7 @@
       '<div class="iv-fmeta">' + bits.join(' · ') + '</div>' +
       chk +
       '<div class="iv-ffoot">' +
-        '<span class="iv-last">' + lastHtml + '</span>' +
+        '<div class="iv-last" data-eff="' + (effOf(lg) || 'none') + '">' + lastHtml + '</div>' +
         '<button class="iv-logadd" type="button" data-log-add="' + esc(it.id) + '">＋ 기록</button>' +
       '</div>' +
       '</div>';
@@ -320,18 +346,47 @@
       '</div>';
   }
 
+  function histLogs(it) {
+    return (it.log || []).slice().sort((a, b) => (a.date + (a.id || '')) < (b.date + (b.id || '')) ? 1 : -1);
+  }
+  function histCounts(logs) {
+    const c = { better: 0, worse: 0, same: 0, all: logs.length };
+    logs.forEach(l => { const e = effOf(l); if (e) c[e]++; });
+    return c;
+  }
   function histHtml(it) {
-    const logs = (it.log || []).slice().sort((a, b) => (a.date + (a.id || '')) < (b.date + (b.id || '')) ? 1 : -1);
-    return '<div class="iv-sh"><span>관리 · 변화 기록</span><em>전체 ' + logs.length + '건</em></div>' +
-      '<div class="iv-hist">' + (logs.length ? logs.map(l => {
-        const st = l.status ? HL.issueStage(l.status) : null;
-        return '<div class="iv-hrow">' +
-          '<span class="hd">' + (l.date ? HL.md(l.date) : '') + '</span>' +
-          '<div><p class="ht">' + esc(l.text || '기록') + '</p>' +
-          (st ? '<p class="hc">상태 <b>' + st.label + '</b>' + (l.note ? ' · ' + esc(l.note) : '') + '</p>'
-            : (l.note ? '<p class="hc">' + esc(l.note) + '</p>' : '')) + '</div></div>';
-      }).join('') : '<p class="iv-hempty">아직 기록이 없어요 · 아래 ＋ 오늘 변화 기록으로 남겨 보세요</p>') +
-      '</div>';
+    const logs = histLogs(it);
+    const c = histCounts(logs);
+    const hasEff = (c.better + c.worse + c.same) > 0;
+    if (histFilter !== 'all' && !c[histFilter]) histFilter = 'all';
+    const shown = histFilter === 'all' ? logs : logs.filter(l => effOf(l) === histFilter);
+    const sum = [];
+    if (c.better) sum.push('좋아짐 ' + c.better);
+    if (c.worse) sum.push('나빠짐 ' + c.worse);
+    if (c.same) sum.push('비슷함 ' + c.same);
+    const head = '<div class="iv-sh"><span>관리 · 변화 기록</span><em>' + (sum.length ? sum.join(' · ') : '전체 ' + logs.length + '건') + '</em></div>';
+    const chip = (key, ic, label) => '<button class="ef-chip' + (key !== 'all' ? ' ' + key : '') + (histFilter === key ? ' on' : '') + '" type="button" data-ef-filter="' + key + '" aria-pressed="' + (histFilter === key ? 'true' : 'false') + '">' +
+      (ic ? '<i aria-hidden="true">' + ic + '</i>' : '') + label + '</button>';
+    const chips = hasEff
+      ? '<div class="ef-chips" role="group" aria-label="기록 거르기">' + chip('all', '', '전체') + chip('better', '↑', '좋아짐') + chip('worse', '↓', '나빠짐') + (c.same ? chip('same', '–', '비슷함') : '') + '</div>'
+      : '';
+    const rows = shown.map(l => {
+      const ef = effOf(l);
+      const st = l.status ? HL.issueStage(l.status) : null;
+      const txt = String(l.text || '').trim();
+      const meta = st ? '상태 <b>' + st.label + '</b>' + (l.note ? ' · ' + esc(l.note) : '') : (l.note ? esc(l.note) : '');
+      return '<div class="iv-hrow ef-row' + (ef ? ' e-' + ef : ' is-plain') + '" data-eff="' + (ef || 'none') + '">' +
+        '<span class="hd">' + (l.date ? HL.md(l.date) : '') + '</span>' +
+        '<div class="ef-hbody">' +
+        (ef
+          ? '<div class="ef-hline">' + effBadge(ef) + (txt ? '<span class="ht">' + esc(txt) + '</span>' : '') + '</div>'
+          : '<p class="ht">' + esc(txt || '기록') + '</p>') +
+        (meta ? '<p class="hc">' + meta + '</p>' : '') +
+        '</div></div>';
+    }).join('');
+    const empty = logs.length ? '이 유형으로 남긴 기록이 없어요' : '아직 기록이 없어요 · 아래 ＋ 기록으로 남겨 보세요';
+    return head + chips +
+      '<div class="iv-hist ef-hist">' + (rows || '<p class="iv-hempty">' + empty + '</p>') + '</div>';
   }
 
   function pinBigHtml(it) {
@@ -359,6 +414,7 @@
     const it = HL.issueById(id);
     if (!it) return;
     careEdit = !!(opts && opts.care);
+    histFilter = 'all';
     paintIssue(it);
     HL.openSheet('issueSheet');
     /* 관리법이 없어 ‘관리법 적기’를 누른 경우 바로 입력칸에 포커스 */
@@ -514,29 +570,31 @@
     });
   }
 
-  /* ---------- 오늘 변화 기록 시트 ---------- */
+  /* ---------- v44: 초단순 기록 시트 (좋아짐/나빠짐 + 한 줄 메모 + 날짜) ---------- */
   let logTarget = '';
 
   function paintLog() {
     const it = HL.issueById(logTarget);
     if (!it) return;
-    logStatus = logStatus || it.status;
-    const idx = HL.ISSUE_STAGES.map(s => s.key).indexOf(logStatus);
     $('#issueLogMeta').textContent = it.name + ' · 지금 ' + stageOf(it).label;
+    const big = key => {
+      const m = EFFECTS[key];
+      const on = logEffect === key;
+      return '<button class="ef-pick ' + key + (on ? ' on' : '') + '" type="button" data-effect="' + key + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        '<span class="ef-ic" aria-hidden="true">' + m.ic + '</span>' + m.label + '</button>';
+    };
+    const sameOn = logEffect === 'same';
     $('#issueLogBody').innerHTML =
-      '<div class="field"><label class="fcol"><span class="flabel">날짜</span><input id="ivLogDate" type="date" value="' + HL.today() + '" /></label></div>' +
-      '<div class="field"><label class="flabel">상태</label>' +
-      '<div class="iv-step" id="ivLogStatusPick">' +
-      HL.ISSUE_STAGES.map((s, i) => '<button type="button" data-s="' + s.key + '" class="' + (i === idx ? ' is-on' : '') + '">' + s.label + '</button>').join('') +
-      '</div></div>' +
-      '<div class="field" style="margin-top:14px"><label class="fcol"><span class="flabel">오늘 어떻게 달라졌나요</span>' +
-      '<textarea id="ivLogText" rows="3" placeholder="예: 거치대 쓰고 아침 뻐근함이 줄었어요"></textarea></label></div>' +
-      '<p class="set-note">상태를 바꾸면 그 변화도 함께 남아요.</p>';
+      '<div class="ef-picks" role="group" aria-label="어떻게 달라졌어요?">' + big('better') + big('worse') + '</div>' +
+      '<div class="ef-samerow"><button class="ef-same' + (sameOn ? ' on' : '') + '" type="button" data-effect="same" aria-pressed="' + (sameOn ? 'true' : 'false') + '"><i aria-hidden="true">–</i>비슷함</button></div>' +
+      '<div class="field ef-notefield"><label class="fcol"><span class="flabel">한 줄 메모</span>' +
+      '<textarea id="ivLogText" rows="2" placeholder="예: 한약 먹었더니 좀 나아진 것 같아요"></textarea></label></div>' +
+      '<div class="field"><label class="fcol"><span class="flabel">날짜</span><input id="ivLogDate" type="date" value="' + HL.today() + '" /></label></div>';
   }
 
   HL.openIssueLog = function (id) {
     logTarget = id;
-    logStatus = '';
+    logEffect = '';
     paintLog();
     HL.openSheet('issueLogSheet');
   };
@@ -546,22 +604,15 @@
     if (!it) return;
     const date = $('#ivLogDate').value || HL.today();
     const text = ($('#ivLogText').value || '').trim();
-    const from = it.status;
-    const to = logStatus || it.status;
-    if (!text && from === to) { HL.toast('변화 내용을 적거나 상태를 바꿔 주세요'); return; }
+    const eff = logEffect;
+    if (!text && !eff) { HL.toast('좋아짐·나빠짐을 고르거나 메모를 적어 주세요'); return; }
     it.log = it.log || [];
-    const note = from !== to ? HL.issueStage(from).label + ' → ' + HL.issueStage(to).label : '';
-    it.log.push({
-      id: HL.uid('il'), date: date,
-      text: text || toRo(to) + ' 바꿈',
-      status: to, note: note
-    });
-    it.status = to;
-    if (it.care && !it.care.length) it.care = [];
+    const rec = { id: HL.uid('il'), date: date, text: text, effect: eff || null };
+    it.log.push(rec);
     saveIssue(it);
     HL.closeSheets();
     HL.renderIssues();
-    HL.toast(HL.md(date) + ' 변화를 남겼어요');
+    HL.toast(HL.md(date) + (eff ? ' · ' + EFFECTS[eff].label + ' 기록을 남겼어요' : ' 기록을 남겼어요'));
   }
 
   /* ---------- 추가 동작 ---------- */
@@ -621,6 +672,13 @@
         toggleCareCheck(it, chk.getAttribute('data-chk'));
         paintIssue(it);
         HL.renderIssues();
+        return;
+      }
+      const fchip = ev.target.closest('[data-ef-filter]');
+      if (fchip) {
+        histFilter = fchip.getAttribute('data-ef-filter');
+        const it = HL.issueById(window.__issueOpen);
+        if (it) paintIssue(it);
         return;
       }
       const st = ev.target.closest('[data-stage]');
@@ -722,11 +780,14 @@
 
     const logBody = $('#issueLogBody');
     if (logBody) logBody.addEventListener('click', ev => {
-      const s = ev.target.closest('[data-s]');
-      if (!s) return;
-      logStatus = s.getAttribute('data-s');
-      Array.prototype.forEach.call(logBody.querySelectorAll('#ivLogStatusPick [data-s]'), b => {
-        b.classList.toggle('is-on', b.getAttribute('data-s') === logStatus);
+      const ep = ev.target.closest('[data-effect]');
+      if (!ep) return;
+      const k = ep.getAttribute('data-effect');
+      logEffect = (logEffect === k) ? '' : k;   /* 한 번 더 누르면 선택 해제 */
+      Array.prototype.forEach.call(logBody.querySelectorAll('[data-effect]'), b => {
+        const on = b.getAttribute('data-effect') === logEffect;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
     });
 
